@@ -1,0 +1,77 @@
+import SwiftUI
+
+/// 歌单 / 榜单 / 歌手 通用卡片（2 列网格用）
+struct TileCard: View {
+    let tile: Tile
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay(KCover(url: tile.cover, radius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(tile.name)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(T.text)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text(tile.sub).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+        }
+    }
+}
+
+/// 歌曲行
+struct SongRow: View {
+    let song: Song
+    let index: Int
+    let songs: [Song]
+    @EnvironmentObject var player: Player
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("\(index + 1)")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(player.current?.hash == song.hash ? T.accent : T.sub)
+                .frame(width: 20)
+            KCover(url: song.cover, size: 44, radius: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(song.name)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(player.current?.hash == song.hash ? T.accent : T.text)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(song.singer).font(.system(size: 11)).foregroundColor(T.dim).lineLimit(1)
+                    if song.album.isEmpty == false {
+                        Text("·").font(.system(size: 11)).foregroundColor(T.sub)
+                        Text(song.album).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+            Button {
+                store.toggleFav(song.hash)
+            } label: {
+                Image(systemName: store.isFav(song.hash) ? "heart.fill" : "heart")
+                    .font(.system(size: 16))
+                    .foregroundColor(store.isFav(song.hash) ? T.accent : T.sub)
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { player.play(songs, at: index) }
+    }
+}
+
+/// 空态 / 加载态
+struct Hint: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundColor(T.sub)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 30)
+    }
+}
