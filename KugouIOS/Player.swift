@@ -693,10 +693,14 @@ struct QueuePanel: View {
                     ForEach(Array(player.queueSongs.enumerated()), id: \.offset) { i, s in
                         Button { player.playAt(i) } label: {
                             HStack(spacing: 10) {
-                                Text("\(i + 1)")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(i == player.currentIndex ? T.accent : T.sub)
-                                    .frame(width: 22)
+                                ZStack {
+                                    if i == player.currentIndex {
+                                        Image(systemName: "speaker.wave.2.fill")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundColor(T.accent)
+                                    }
+                                }
+                                .frame(width: 14)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(s.name)
                                         .font(.system(size: 13, weight: i == player.currentIndex ? .semibold : .regular))

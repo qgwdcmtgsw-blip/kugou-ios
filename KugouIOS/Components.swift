@@ -29,10 +29,15 @@ struct SongRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text("\(index + 1)")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(player.current?.hash == song.hash ? T.accent : T.sub)
-                .frame(width: 20)
+            // 不显示序号，只在正在播放的那行放一个小喇叭，宽度固定以免歌词左右跳
+            ZStack {
+                if player.current?.hash == song.hash {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(T.accent)
+                }
+            }
+            .frame(width: 14)
             KCover(url: song.cover, size: 44, radius: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.name)
