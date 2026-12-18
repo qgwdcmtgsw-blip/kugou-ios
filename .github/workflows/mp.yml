@@ -1,17 +1,10 @@
-name: mp
+name: mp2
 on:
   workflow_dispatch:
 
 jobs:
-  m1:
-    runs-on: macos-15
-    steps:
-      - run: sw_vers
-  m2:
+  a:
     runs-on: macos-latest
+    timeout-minutes: 10
     steps:
       - run: sw_vers
-  u1:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo ok
