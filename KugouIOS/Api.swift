@@ -200,6 +200,20 @@ func coverURL(_ raw: String, size: String = "480") -> String {
     return u
 }
 
+/// 大图封面（歌单头图这类满屏大图用，避免 480 的小图放大后糊成色块）
+/// 酷狗图片地址形如 http://c1.kgimg.com/custom/480/2024.../x.jpg，把尺寸段换成 1080 即可
+func coverBig(_ url: String, size: String = "1080") -> String {
+    guard !url.isEmpty else { return url }
+    let patterns = ["/(custom|soft|softhead|collection)/(\\d+)/"]
+    for p in patterns {
+        guard let re = try? NSRegularExpression(pattern: p) else { continue }
+        let range = NSRange(url.startIndex..<url.endIndex, in: url)
+        let out = re.stringByReplacingMatches(in: url, range: range, withTemplate: "/$1/\(size)/")
+        if out != url { return out }
+    }
+    return coverURL(url, size: size)
+}
+
 func cleanName(_ raw: String, _ singer: String) -> String {
     var n = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     let low = n.lowercased()

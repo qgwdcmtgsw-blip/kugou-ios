@@ -231,9 +231,9 @@ struct SearchView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal, 16)
                 songList(Array(songs.prefix(6)), empty: "换个关键词试试")
             }
-            .padding(.horizontal, 16)
         }
     }
 
@@ -242,7 +242,8 @@ struct SearchView: View {
         LazyVStack(spacing: 0) {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                 SongRow(song: s, index: i, songs: list)
-                Divider().background(T.line).padding(.leading, 76)
+                    .padding(.leading, 22)
+                    .padding(.trailing, 16)
             }
         }
         if list.isEmpty { Hint(text: empty) }

@@ -92,19 +92,22 @@ struct HomeView: View {
         HStack(spacing: 10) {
             NavigationLink(destination: DailyView()) {
                 QuickEntry(icon: "wand.and.stars", title: "每日推荐",
-                           sub: daily.isEmpty ? "登录后每天更新" : "\(daily.count) 首")
+                           sub: daily.isEmpty ? "登录后每天更新" : "\(daily.count) 首",
+                           tint: Color(red: 0.20, green: 0.72, blue: 0.62))
             }
             .buttonStyle(.plain)
 
             NavigationLink(destination: RadioView()) {
                 QuickEntry(icon: "dot.radiowaves.left.and.right", title: "私人 FM",
-                           sub: "按口味连着放")
+                           sub: "按口味连着放",
+                           tint: Color(red: 0.36, green: 0.55, blue: 0.94))
             }
             .buttonStyle(.plain)
 
             NavigationLink(destination: RecentView()) {
                 QuickEntry(icon: "clock.arrow.circlepath", title: "播放历史",
-                           sub: store.recent.isEmpty ? "还没有记录" : "\(store.recent.count) 首")
+                           sub: store.recent.isEmpty ? "还没有记录" : "\(store.recent.count) 首",
+                           tint: Color(red: 0.96, green: 0.60, blue: 0.34))
             }
             .buttonStyle(.plain)
         }
@@ -114,7 +117,7 @@ struct HomeView: View {
     // MARK: 九宫格
 
     private var entryGrid: some View {
-        LazyVGrid(columns: cols3, spacing: 10) {
+        LazyVGrid(columns: cols3, spacing: 0) {
             NavigationLink(destination: TagView()) {
                 GridEntry(icon: "square.grid.2x2", title: "分类")
             }
@@ -146,6 +149,8 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
         }
+        .padding(.vertical, 6)
+        .background(T.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, 16)
     }
 
@@ -205,11 +210,14 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 16)
+
             ForEach(Array(daily.prefix(5).enumerated()), id: \.element.id) { i, s in
                 SongRow(song: s, index: i, songs: daily)
+                    .padding(.leading, 22)
+                    .padding(.trailing, 16)
             }
         }
-        .padding(.horizontal, 16)
     }
 
     // MARK: 推荐歌单
@@ -298,25 +306,38 @@ struct QuickEntry: View {
     let icon: String
     let title: String
     let sub: String
+    var tint: Color = T.accent
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(T.accent)
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                Circle().fill(Color.white.opacity(0.22))
+                    .frame(width: 30, height: 30)
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            Spacer(minLength: 0)
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(T.text)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(.white)
                 .lineLimit(1)
             Text(sub)
                 .font(.system(size: 10))
-                .foregroundColor(T.sub)
+                .foregroundColor(Color.white.opacity(0.82))
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 11)
-        .padding(.vertical, 11)
-        .kCard(14)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .frame(height: 104)
+        .background(
+            LinearGradient(
+                colors: [tint, tint.opacity(0.74)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
     }
 }
 
@@ -325,18 +346,22 @@ struct GridEntry: View {
     let title: String
 
     var body: some View {
-        VStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(T.accent)
+        VStack(spacing: 8) {
+            ZStack {
+                Circle().fill(T.accent.opacity(0.12))
+                    .frame(width: 40, height: 40)
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(T.accent)
+            }
             Text(title)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(T.text)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 13)
-        .kCard(14)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 }
 
@@ -352,10 +377,10 @@ struct DailyView: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
                     SongRow(song: s, index: i, songs: songs)
-                    Divider().background(T.line).padding(.leading, 76)
+                        .padding(.leading, 22)
+                        .padding(.trailing, 16)
                 }
             }
-            .padding(.horizontal, 16)
             if songs.isEmpty {
                 Hint(text: loading ? "加载中…" : "没拉到每日推荐，登录后再试")
             }

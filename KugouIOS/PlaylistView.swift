@@ -233,7 +233,7 @@ struct PlaylistView: View {
 
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: URL(string: info?.cover ?? "")) { phase in
+            AsyncImage(url: URL(string: coverBig(info?.cover ?? ""))) { phase in
                 if let img = phase.image {
                     img.resizable().scaledToFill()
                 } else {
@@ -243,8 +243,6 @@ struct PlaylistView: View {
             .frame(height: 268)
             .frame(maxWidth: .infinity)
             .clipped()
-            .blur(radius: 3)
-            .overlay(T.bg.opacity(0.18))
 
             LinearGradient(
                 stops: [
