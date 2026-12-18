@@ -20,9 +20,16 @@ struct PlaylistView: View {
     @State private var followed = false
     @State private var reversed = false
 
+    @Environment(\.dismiss) private var dismiss
+    @State private var countY: CGFloat = 9999
+    @State private var safeTop: CGFloat = 47
+    private let topRowH: CGFloat = 44
+    private var pinned: Bool { countY < safeTop + topRowH }
+
     private var list: [Song] { reversed ? Array(songs.reversed()) : songs }
 
     var body: some View {
+        ZStack(alignment: .top) {
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 0) {
                 hero
@@ -50,11 +57,58 @@ struct PlaylistView: View {
             }
             .padding(.bottom, 110)
         }
+        .coordinateSpace(name: "pl")
         .background(T.bg.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
-        .navigationBarTitleDisplayMode(.inline)
-        .kClearNavBar()
-        .onAppear { if songs.isEmpty { load() } }
+        .onPreferenceChange(CountYKey.self) { countY = $0 }
+        topBar
+        }
+        .navigationBarHidden(true)
+        .onAppear {
+            if songs.isEmpty { load() }
+            if let w = UIApplication.shared.windows.first { safeTop = w.safeAreaInsets.top }
+        }
+    }
+
+    // MARK: 顶部吸附栏
+
+    private var topBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(T.text)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if pinned {
+                    Text(info?.name ?? title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(T.text)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: topRowH)
+
+            if pinned {
+                countBar
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+        }
+        .background(
+            (pinned ? T.bg : Color.clear)
+                .ignoresSafeArea(edges: .top)
+        )
+        .animation(.easeInOut(duration: 0.16), value: pinned)
     }
 
     // MARK: 头图（封面模糊大图 + 大标题）
@@ -68,7 +122,7 @@ struct PlaylistView: View {
                     T.fill
                 }
             }
-            .frame(height: 330)
+            .frame(height: 252)
             .frame(maxWidth: .infinity)
             .clipped()
             .blur(radius: 12)
@@ -79,23 +133,23 @@ struct PlaylistView: View {
                 startPoint: UnitPoint(x: 0.5, y: 0.25),
                 endPoint: .bottom
             )
-            .frame(height: 330)
+            .frame(height: 252)
 
             Text(info?.name ?? title)
-                .font(.system(size: 27, weight: .heavy))
+                .font(.system(size: 24, weight: .heavy))
                 .foregroundColor(T.text)
                 .lineSpacing(3)
                 .lineLimit(2)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 6)
         }
-        .frame(height: 330)
+        .frame(height: 252)
     }
 
     // MARK: 资料区
 
     private var infoBlock: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
                 if let pic = info?.userPic, !pic.isEmpty {
                     KCover(url: pic, size: 24, radius: 12)
@@ -176,39 +230,48 @@ struct PlaylistView: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: 18) {
-                Text("\(total > 0 ? total : songs.count)首歌曲")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(T.text)
-                Spacer(minLength: 0)
-                Button {
-                    songs.forEach { if !store.isFav($0.hash) { store.favHashes.append($0.hash) } }
-                } label: {
-                    Image(systemName: "heart")
+            countBar
+                .padding(.top, 4)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.preference(key: CountYKey.self, value: geo.frame(in: .named("pl")).minY)
+                    }
+                )
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 2)
+    }
+
+    private var countBar: some View {
+        HStack(spacing: 18) {
+            Text("\(total > 0 ? total : songs.count)首歌曲")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(T.text)
+            Spacer(minLength: 0)
+            Button {
+                songs.forEach { if !store.isFav($0.hash) { store.favHashes.append($0.hash) } }
+            } label: {
+                Image(systemName: "heart")
+                    .font(.system(size: 16))
+                    .foregroundColor(T.dim)
+            }
+            .buttonStyle(.plain)
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { reversed.toggle() }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 16))
+                    .foregroundColor(reversed ? T.accent : T.dim)
+            }
+            .buttonStyle(.plain)
+            if let info = info {
+                NavigationLink(destination: PlaylistInfoView(info: info)) {
+                    Image(systemName: "text.alignleft")
                         .font(.system(size: 16))
                         .foregroundColor(T.dim)
                 }
-                .buttonStyle(.plain)
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { reversed.toggle() }
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 16))
-                        .foregroundColor(reversed ? T.accent : T.dim)
-                }
-                .buttonStyle(.plain)
-                if let info = info {
-                    NavigationLink(destination: PlaylistInfoView(info: info)) {
-                        Image(systemName: "text.alignleft")
-                            .font(.system(size: 16))
-                            .foregroundColor(T.dim)
-                    }
-                }
             }
-            .padding(.top, 2)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
     }
 
     private func playText(_ n: Int) -> String {
@@ -406,5 +469,12 @@ struct PlaylistInfoView: View {
                 }
             }
         }
+    }
+}
+
+private struct CountYKey: PreferenceKey {
+    static var defaultValue: CGFloat = 9999
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = min(value, nextValue())
     }
 }
