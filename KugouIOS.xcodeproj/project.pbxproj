@@ -24,10 +24,41 @@
 		43C3A85F0FE3282985C23A7C /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85208EAB396502028C1166D /* Store.swift */; };
 		838086257F85A3779D3875E5 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB0F58926D479CB33E6804B /* Theme.swift */; };
 		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 59DAA59D477A91E75E0468AF /* Assets.xcassets */; };
+		3911712BE5B4DD28FDCF1B47 /* LyricActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 285411382BB604D852553390 /* LyricActivityAttributes.swift */; };
+		F67885E4564EFA3EDE8694A2 /* KugouWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0766CDB41340900542F8B339 /* KugouWidgetBundle.swift */; };
+		227A13CE4F149606E17D8370 /* LyricActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 285411382BB604D852553390 /* LyricActivityAttributes.swift */; };
+		29A694671306E7528E0E051D /* LyricHomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65AC678565CF59BDEA8F7753 /* LyricHomeWidget.swift */; };
+		008C5E828E3A93C9B1CAFC46 /* LyricLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2DB0BC7FACCC4B04B26879E /* LyricLiveActivity.swift */; };
+		BE643F4E022B9B789C578386 /* KugouWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1B442E42980596EBCD246D51 /* KugouWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		99E6A51DA0B86FE48AEB34ED /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0661F517A86C8F5C87C0EDBA;
+			remoteInfo = KugouWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BAE1492BDE49D13FF7E211EB /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BE643F4E022B9B789C578386 /* KugouWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		84337AD8D27FCD69AF2C4FC2 /* KugouIOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KugouIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1B442E42980596EBCD246D51 /* KugouWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KugouWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C794175AC8B0144108475A6D /* Api.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Api.swift; sourceTree = "<group>"; };
 		DE37E46857950E10F6F289A5 /* BrowseViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseViews.swift; sourceTree = "<group>"; };
 		4676BB5D70A7650FDEA7177F /* CommentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentsView.swift; sourceTree = "<group>"; };
@@ -46,10 +77,22 @@
 		8EB0F58926D479CB33E6804B /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		770C5B730A8FBE3C009C5372 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		59DAA59D477A91E75E0468AF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		0766CDB41340900542F8B339 /* KugouWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KugouWidgetBundle.swift; sourceTree = "<group>"; };
+		285411382BB604D852553390 /* LyricActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricActivityAttributes.swift; sourceTree = "<group>"; };
+		65AC678565CF59BDEA8F7753 /* LyricHomeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricHomeWidget.swift; sourceTree = "<group>"; };
+		A2DB0BC7FACCC4B04B26879E /* LyricLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LyricLiveActivity.swift; sourceTree = "<group>"; };
+		5D4FF3614A68535407A4C12F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		424153ED3CD079DB4DB459AF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B60942AFBADB96C47BCD2DAF /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -63,6 +106,7 @@
 			isa = PBXGroup;
 			children = (
 				1129B6A53940C88B539F2B2B /* KugouIOS */,
+				EC21069A65F2CA977FE14A64 /* KugouWidget */,
 				547D009064F7C3F13BEF3460 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -92,10 +136,23 @@
 			path = KugouIOS;
 			sourceTree = "<group>";
 		};
+		EC21069A65F2CA977FE14A64 /* KugouWidget */ = {
+			isa = PBXGroup;
+			children = (
+				0766CDB41340900542F8B339 /* KugouWidgetBundle.swift */,
+				285411382BB604D852553390 /* LyricActivityAttributes.swift */,
+				65AC678565CF59BDEA8F7753 /* LyricHomeWidget.swift */,
+				A2DB0BC7FACCC4B04B26879E /* LyricLiveActivity.swift */,
+				5D4FF3614A68535407A4C12F /* Info.plist */,
+			);
+			path = KugouWidget;
+			sourceTree = "<group>";
+		};
 		547D009064F7C3F13BEF3460 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				84337AD8D27FCD69AF2C4FC2 /* KugouIOS.app */,
+				1B442E42980596EBCD246D51 /* KugouWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -110,15 +167,34 @@
 				7A70D71C385290AF96BF1031 /* Sources */,
 				424153ED3CD079DB4DB459AF /* Frameworks */,
 				285BB1C1430063331E9F5DD0 /* Resources */,
+				BAE1492BDE49D13FF7E211EB /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				EE1DEC3FECAFB049B3EB4C70 /* PBXTargetDependency */,
 			);
 			name = KugouIOS;
 			productName = KugouIOS;
 			productReference = 84337AD8D27FCD69AF2C4FC2 /* KugouIOS.app */;
 			productType = "com.apple.product-type.application";
+		};
+		0661F517A86C8F5C87C0EDBA /* KugouWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8EB251B5FEF9F9B925BE1907 /* Build configuration list for PBXNativeTarget "KugouWidget" */;
+			buildPhases = (
+				539E3B7B2E5CD36C9C66126E /* Sources */,
+				B60942AFBADB96C47BCD2DAF /* Frameworks */,
+				56455528B567E2CC9267D818 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KugouWidget;
+			productName = KugouWidget;
+			productReference = 1B442E42980596EBCD246D51 /* KugouWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -131,6 +207,9 @@
 				LastUpgradeCheck = 1500;
 				TargetAttributes = {
 					42AEFBAE01D2DFD981F7DA7D = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					0661F517A86C8F5C87C0EDBA = {
 						CreatedOnToolsVersion = 15.0;
 					};
 				};
@@ -149,6 +228,7 @@
 			projectRoot = "";
 			targets = (
 				42AEFBAE01D2DFD981F7DA7D /* KugouIOS */,
+				0661F517A86C8F5C87C0EDBA /* KugouWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -159,6 +239,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		56455528B567E2CC9267D818 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -185,10 +272,30 @@
 				67FFE3BA390840DFE810BF16 /* SearchView.swift in Sources */,
 				43C3A85F0FE3282985C23A7C /* Store.swift in Sources */,
 				838086257F85A3779D3875E5 /* Theme.swift in Sources */,
+				3911712BE5B4DD28FDCF1B47 /* LyricActivityAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		539E3B7B2E5CD36C9C66126E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F67885E4564EFA3EDE8694A2 /* KugouWidgetBundle.swift in Sources */,
+				227A13CE4F149606E17D8370 /* LyricActivityAttributes.swift in Sources */,
+				29A694671306E7528E0E051D /* LyricHomeWidget.swift in Sources */,
+				008C5E828E3A93C9B1CAFC46 /* LyricLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EE1DEC3FECAFB049B3EB4C70 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0661F517A86C8F5C87C0EDBA /* KugouWidget */;
+			targetProxy = 99E6A51DA0B86FE48AEB34ED /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C19BB360D63F1BA9F02BAB59 /* Debug */ = {
@@ -200,7 +307,7 @@
 				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
 				COPY_PHASE_STRIP = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -223,7 +330,7 @@
 				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
 				COPY_PHASE_STRIP = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -240,14 +347,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 32;
+				CURRENT_PROJECT_VERSION = 33;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = KugouIOS/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.27;
+				MARKETING_VERSION = 0.4.28;
 				PRODUCT_BUNDLE_IDENTIFIER = top.cunc.kugouios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -260,16 +367,58 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 32;
+				CURRENT_PROJECT_VERSION = 33;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = KugouIOS/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.4.27;
+				MARKETING_VERSION = 0.4.28;
 				PRODUCT_BUNDLE_IDENTIFIER = top.cunc.kugouios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		B42163DECE77CBD0EADC3954 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 33;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KugouWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.4.28;
+				PRODUCT_BUNDLE_IDENTIFIER = top.cunc.kugouios.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A6CB7D0C1CF106E260C49D55 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 33;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KugouWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.4.28;
+				PRODUCT_BUNDLE_IDENTIFIER = top.cunc.kugouios.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -292,6 +441,15 @@
 			buildConfigurations = (
 				331C5106741EE8E14B752D88 /* Debug */,
 				256639833029BCA847F093AE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8EB251B5FEF9F9B925BE1907 /* Build configuration list for PBXNativeTarget "KugouWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B42163DECE77CBD0EADC3954 /* Debug */,
+				A6CB7D0C1CF106E260C49D55 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

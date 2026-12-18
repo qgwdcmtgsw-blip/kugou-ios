@@ -1,7 +1,9 @@
 import AVFoundation
+import ActivityKit
 import MediaPlayer
 import SwiftUI
 import UIKit
+import WidgetKit
 
 // MARK: - 歌词
 
@@ -117,6 +119,12 @@ final class Player: ObservableObject {
     private let av = AVPlayer()
     private var timer: Timer?
     private var endObserver: NSObjectProtocol?
+    /// 封面缓存，锁屏信息每秒刷新时不用重复下载
+    private var artCache: [String: UIImage] = [:]
+    /// Live Activity（灵动岛 / 锁屏实时活动），iOS 16.1 才用得上
+    private var liveActivity: Any?
+    /// 上一次已经推给系统的歌词行，变了才刷新，省电也避开系统限流
+    private var lastPushedLine = ""
 
     private init() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
@@ -177,6 +185,7 @@ final class Player: ObservableObject {
             Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { [weak self] text in
                 guard let self = self, self.current?.hash == song.hash else { return }
                 self.lyric = parseLrc(text)
+                self.pushNow(force: true)
             }
         }
         let filePath = song.localFile ?? DL.path(hash: song.hash)
@@ -197,7 +206,7 @@ final class Player: ObservableObject {
             self.av.play()
             self.playing = true
             self.startTimer()
-            self.updateNowPlaying()
+            self.pushNow(force: true)
         }
     }
 
@@ -207,7 +216,7 @@ final class Player: ObservableObject {
         av.play()
         playing = true
         startTimer()
-        updateNowPlaying()
+        pushNow(force: true)
     }
 
     func toggle() {        if av.timeControlStatus == .playing {
@@ -218,6 +227,7 @@ final class Player: ObservableObject {
             playing = true
             startTimer()
         }
+        pushNow(force: true)
     }
 
     func next(auto: Bool = false) {
@@ -309,7 +319,13 @@ final class Player: ObservableObject {
             self.progress = min(max(now / total, 0), 1)
             self.currentTime = Int(now)
             self.duration = Int(total)
-            self.playing = self.av.timeControlStatus == .playing
+            let isPlaying = self.av.timeControlStatus == .playing
+            if isPlaying != self.playing {
+                self.playing = isPlaying
+                self.pushNow(force: true)
+            } else {
+                self.pushNow()
+            }
         }
     }
 
@@ -346,21 +362,114 @@ final class Player: ObservableObject {
 
     private func updateNowPlaying() {
         guard let s = current else { return }
+        let line = lyricLine()
+        let show = playing && !line.isEmpty
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: s.name,
-            MPMediaItemPropertyArtist: s.singer,
+            // 锁屏 / 控制中心同样把「标题位」让给歌词，播完一句就换一句
+            MPMediaItemPropertyTitle: show ? line : s.name,
+            MPMediaItemPropertyArtist: show ? "\(s.name) · \(s.singer)" : s.singer,
             MPMediaItemPropertyPlaybackDuration: Double(duration),
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(currentTime),
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
         ]
-        var img: UIImage?
-        if s.cover.hasPrefix("/") {
-            img = UIImage(contentsOfFile: s.cover)
-        } else if let u = URL(string: s.cover), let data = try? Data(contentsOf: u) {
-            img = UIImage(data: data)
-        }
-        if let img = img {
+        if let img = artCache[s.hash] {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            return
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        loadArtwork(s) { [weak self] img in
+            guard let self = self, let img = img, self.current?.hash == s.hash else { return }
+            self.artCache[s.hash] = img
+            self.updateNowPlaying()
+        }
+    }
+
+    private func loadArtwork(_ s: Song, done: @escaping (UIImage?) -> Void) {
+        if s.cover.hasPrefix("/") {
+            done(UIImage(contentsOfFile: s.cover))
+            return
+        }
+        let big = coverBig(s.cover, size: "500")
+        guard big.hasPrefix("http"), let u = URL(string: big) else {
+            done(nil)
+            return
+        }
+        URLSession.shared.dataTask(with: u) { data, _, _ in
+            let img = data.flatMap { UIImage(data: $0) }
+            DispatchQueue.main.async { done(img) }
+        }.resume()
+    }
+
+    // MARK: 实时歌词（锁屏原生播放器 / 灵动岛 / 桌面组件）
+
+    /// 此刻应该显示的那一句，没有歌词返回空串
+    func lyricLine() -> String {
+        guard !lyric.isEmpty else { return "" }
+        let t = Double(currentTime) + 0.15
+        var hit = ""
+        for l in lyric {
+            if l.time <= t { hit = l.text } else { break }
+        }
+        return hit.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 歌词行 / 播放状态变了就刷一次：系统锁屏、灵动岛、桌面组件都是从这里拿数据
+    private func pushNow(force: Bool = false) {
+        let line = lyricLine()
+        if !force && line == lastPushedLine { return }
+        lastPushedLine = line
+        updateNowPlaying()
+        pushWidgetState(line)
+        pushActivity(line)
+    }
+
+    /// 把当前状态写进 App Group，桌面小组件从那里读
+    private func pushWidgetState(_ line: String) {
+        guard let s = current,
+              let d = UserDefaults(suiteName: "group.top.cunc.kugouios") else { return }
+        let payload: [String: Any] = [
+            "song": s.name,
+            "singer": s.singer,
+            "lyric": playing ? line : "",
+            "cover": coverBig(s.cover, size: "300"),
+            "playing": playing,
+            "at": Date().timeIntervalSince1970,
+        ]
+        d.set(payload, forKey: "now")
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// 联动灵动岛 / 锁屏实时活动；iOS 16.1 以下直接跳过
+    private func pushActivity(_ line: String) {
+        guard #available(iOS 16.1, *) else { return }
+        guard let s = current else {
+            endActivity()
+            return
+        }
+        let state = LyricActivityAttributes.ContentState(
+            song: s.name,
+            singer: s.singer,
+            lyric: playing ? line : "已暂停",
+            cover: coverBig(s.cover, size: "300"),
+            playing: playing
+        )
+        if let a = liveActivity as? Activity<LyricActivityAttributes> {
+            Task { await a.update(using: state) }
+        } else if playing, ActivityAuthorizationInfo().areActivitiesEnabled {
+            liveActivity = try? Activity.request(
+                attributes: LyricActivityAttributes(id: s.hash),
+                contentState: state,
+                pushType: nil
+            )
+        }
+    }
+
+    private func endActivity() {
+        guard #available(iOS 16.1, *) else { return }
+        guard let a = liveActivity as? Activity<LyricActivityAttributes> else { return }
+        Task { await a.end(dismissalPolicy: .immediate) }
+        liveActivity = nil
     }
 }
 
@@ -371,14 +480,9 @@ struct MiniBar: View {
 
     /// 正在唱的那一句；没在播 / 没歌词就返回 nil（这时退回显示歌名）
     private var nowLine: String? {
-        guard player.playing, !player.lyric.isEmpty else { return nil }
-        let t = Double(player.currentTime) + 0.15
-        var hit: String?
-        for l in player.lyric {
-            if l.time <= t { hit = l.text } else { break }
-        }
-        let txt = (hit ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return txt.isEmpty ? nil : txt
+        guard player.playing else { return nil }
+        let t = player.lyricLine()
+        return t.isEmpty ? nil : t
     }
 
     var body: some View {
