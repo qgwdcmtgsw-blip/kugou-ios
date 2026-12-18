@@ -359,8 +359,6 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            backdrop
-
             VStack(spacing: 0) {
                 topBar
                 TabView(selection: $page) {
@@ -372,6 +370,8 @@ struct PlayerView: View {
                 .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
                 PlayerBottomBar(page: $page)
             }
+            // 背景挂在 background 上，不参与布局，顶栏才不会被顶到状态栏里
+            .background(backdrop)
 
             if player.showQueue {
                 ZStack(alignment: .bottom) {
@@ -401,40 +401,61 @@ struct PlayerView: View {
         .preferredColorScheme(.dark)
     }
 
-    /// 整页背景：封面原图铺满 + 上下一层层压暗（酷狗那种"图即背景"）
-    private var backdrop: some View {
-        ZStack {
-            Group {
-                if let s = player.current {
-                    let big = coverBig(s.cover, size: "1080")
-                    if s.cover.hasPrefix("/"), let img = UIImage(contentsOfFile: s.cover) {
-                        Image(uiImage: img).resizable().scaledToFill()
-                    } else if let u = URL(string: big), big.hasPrefix("http") {
-                        AsyncImage(url: u, transaction: .init(animation: .easeOut(duration: 0.25))) { phase in
-                            if case .success(let image) = phase {
-                                image.resizable().scaledToFill()
-                            } else {
-                                Color(hex: 0x14161C)
-                            }
-                        }
+    /// 当前封面（可 resizable，取 1080 大图）
+    @ViewBuilder
+    private var coverImage: some View {
+        if let s = player.current {
+            let big = coverBig(s.cover, size: "1080")
+            if s.cover.hasPrefix("/"), let img = UIImage(contentsOfFile: s.cover) {
+                Image(uiImage: img).resizable()
+            } else if let u = URL(string: big), big.hasPrefix("http") {
+                AsyncImage(url: u, transaction: .init(animation: .easeOut(duration: 0.25))) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable()
                     } else {
                         Color(hex: 0x14161C)
                     }
-                } else {
-                    Color(hex: 0x14161C)
                 }
+            } else {
+                Color(hex: 0x14161C)
             }
-            .frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
-            .clipped()
+        } else {
+            Color(hex: 0x14161C)
+        }
+    }
+
+    /// 整页背景：中间放完整不裁切的封面（上下羽化），四周用同图模糊补满，再压暗
+    private var backdrop: some View {
+        ZStack {
+            coverImage
+                .scaledToFill()
+                .blur(radius: 30)
+                .opacity(0.95)
+
+            GeometryReader { geo in
+                coverImage
+                    .scaledToFit()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .mask(
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white, location: 0.12),
+                            .init(color: .white, location: 0.88),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    )
+            }
 
             LinearGradient(stops: [
-                .init(color: Color.black.opacity(0.45), location: 0),
-                .init(color: Color.black.opacity(0.26), location: 0.38),
-                .init(color: Color.black.opacity(0.68), location: 0.78),
-                .init(color: Color.black.opacity(0.90), location: 1)
+                .init(color: Color.black.opacity(0.42), location: 0),
+                .init(color: Color.black.opacity(0.10), location: 0.30),
+                .init(color: Color.black.opacity(0.34), location: 0.62),
+                .init(color: Color.black.opacity(0.80), location: 0.86),
+                .init(color: Color.black.opacity(0.92), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
+        .clipped()
     }
 
     private var topBar: some View {
@@ -733,7 +754,7 @@ struct PlayerCoverPage: View {
             .padding(.horizontal, 34)
             .frame(maxWidth: .infinity)
 
-            Spacer(minLength: 0)
+            Color.clear.frame(height: 34)
 
             if let s = player.current {
                 VStack(spacing: 9) {
@@ -834,7 +855,7 @@ struct PlayerLyricPage: View {
             }
         }
         .padding(.horizontal, 24)
-        .padding(.top, 2)
+        .padding(.top, 8)
         .padding(.bottom, 12)
     }
 
