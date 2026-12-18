@@ -39,10 +39,11 @@ struct RootView: View {
             .accentColor(T.accent)
             .sheet(isPresented: $showLogin) { LoginView() }
 
-            if player.current != nil {
+            if player.current != nil && !player.miniBarHidden {
                 MiniBar()
                     .padding(.horizontal, 10)
                     .padding(.bottom, 54)
+                    .transition(.opacity)
             }
         }
         .fullScreenCover(isPresented: $player.showFull) { PlayerView() }

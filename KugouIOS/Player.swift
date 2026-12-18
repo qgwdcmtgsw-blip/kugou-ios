@@ -105,6 +105,8 @@ final class Player: ObservableObject {
     @Published var repeatMode = 0
     /// 点「最近」时递增，队列页据此滚到当前行
     @Published var focusToken = 0
+    /// 列表进入多选态时先把 mini 播放条藏起来，免得压住底部操作栏
+    @Published var miniBarHidden = false
 
     // 队列和下标都要能被界面观察到（删歌 / 换曲后队列页要立刻刷新）
     @Published private var queue: [Song] = []
@@ -366,13 +368,30 @@ final class Player: ObservableObject {
 
 struct MiniBar: View {
     @ObservedObject var player = Player.shared
+
+    /// 正在唱的那一句；没在播 / 没歌词就返回 nil（这时退回显示歌名）
+    private var nowLine: String? {
+        guard player.playing, !player.lyric.isEmpty else { return nil }
+        let t = Double(player.currentTime) + 0.15
+        var hit: String?
+        for l in player.lyric {
+            if l.time <= t { hit = l.text } else { break }
+        }
+        let txt = (hit ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return txt.isEmpty ? nil : txt
+    }
+
     var body: some View {
         if let s = player.current {
             HStack(spacing: 10) {
                 KCover(url: s.cover, size: 38, radius: 8)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(s.name).font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(T.text).lineLimit(1)
+                    // 歌名位：播放中显示实时歌词，暂停/没歌词显示歌名
+                    Text(nowLine ?? s.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(T.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     Text(s.singer).font(.system(size: 11)).foregroundColor(T.dim).lineLimit(1)
                 }
                 Spacer(minLength: 4)

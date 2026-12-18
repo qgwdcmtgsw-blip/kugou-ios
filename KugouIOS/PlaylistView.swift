@@ -87,6 +87,11 @@ struct PlaylistView: View {
         }
         .navigationBarHidden(true)
         .animation(.easeInOut(duration: 0.18), value: selecting)
+        .onChange(of: selecting) { v in
+            // 多选态先藏 mini 播放条，选完再放回来，避免挡住底部「加到队列/下载/加到歌单」
+            Player.shared.miniBarHidden = v
+        }
+        .onDisappear { Player.shared.miniBarHidden = false }
         .alert("已加入「我喜欢」", isPresented: $showFavDone) {
             Button("好", role: .cancel) {}
         }
