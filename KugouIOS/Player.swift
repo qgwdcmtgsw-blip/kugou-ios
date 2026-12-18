@@ -98,6 +98,7 @@ final class Player: ObservableObject {
     @Published var showQueue = false
     @Published var showComments = false
     @Published var showLyricSettings = false
+    @Published var showRelated = false
     /// 队列是从哪儿播起来的（队列页里显示「来自：xxx」）
     @Published var sourceName = "播放队列"
     /// 0 顺序循环 1 单曲循环 2 随机
@@ -407,7 +408,6 @@ struct PlayerView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
-    @State private var mvTarget: MvItem?
 
     // 封面图 & 从封面取到的上下配色（用于自动填色）
     @State private var art: UIImage?
@@ -440,8 +440,6 @@ struct PlayerView: View {
                 TabView(selection: $page) {
                     PlayerCoverPage().tag(0)
                     PlayerLyricPage().tag(1)
-                    panel(PlayerRelatedPage(onOpenMv: { mvTarget = $0 })).tag(2)
-                    panel(PlayerDataPage()).tag(3)
                 }
                 .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
                 PlayerBottomBar(page: $page)
@@ -489,8 +487,8 @@ struct PlayerView: View {
         .frame(width: w, height: h)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
-        .fullScreenCover(item: $mvTarget) { mv in
-            MvView(mv: mv)
+        .fullScreenCover(isPresented: $player.showRelated) {
+            PlayerRelatedView(art: art)
         }
         .onAppear { loadArt() }
         .onChange(of: player.current?.hash) { _ in loadArt() }
@@ -642,7 +640,7 @@ struct PlayerView: View {
     private var topBar: some View {
         ZStack {
             HStack(spacing: 6) {
-                ForEach(0..<4, id: \.self) { i in
+                ForEach(0..<2, id: \.self) { i in
                     Circle()
                         .fill(page == i ? Color.white : Color.white.opacity(0.40))
                         .frame(width: page == i ? 7 : 5, height: page == i ? 7 : 5)
@@ -678,6 +676,9 @@ struct PlayerView: View {
 
                     Menu {
                         if let s = player.current {
+                            Button { player.showRelated = true } label: {
+                                Label("歌曲相关", systemImage: "info.circle")
+                            }
                             Button { DL.shared.download(s) } label: {
                                 Label("下载", systemImage: "arrow.down.circle")
                             }
@@ -701,14 +702,6 @@ struct PlayerView: View {
         .padding(.bottom, 4)
     }
 
-    /// 第三、四屏是白底信息页，在封面背景上套一张深色玻璃卡
-    private func panel<C: View>(_ content: C) -> some View {
-        content
-            .background(Color(hex: 0x14161C).opacity(0.94),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-    }
 }
 
 // MARK: - 底部控制区（所有屏共用：图标行 → 进度条 → 播放键，酷狗的顺序）
@@ -765,7 +758,7 @@ struct PlayerBottomBar: View {
                     Button { UIPasteboard.general.string = "\(s.name) - \(s.singer)" } label: {
                         Label("复制歌名", systemImage: "doc.on.doc")
                     }
-                    Button { page = 2 } label: {
+                    Button { player.showRelated = true } label: {
                         Label("歌曲相关", systemImage: "info.circle")
                     }
                 }
@@ -975,6 +968,8 @@ struct PlayerCoverPage: View {
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 14)
+                .contentShape(Rectangle())
+                .onTapGesture { player.showRelated = true }
             }
         }
     }
@@ -1283,11 +1278,14 @@ struct LyricSettingsPanel: View {
 
 // MARK: - 第三屏：歌曲相关
 
-struct PlayerRelatedPage: View {
+struct PlayerRelatedView: View {
     @ObservedObject var player = Player.shared
     @EnvironmentObject private var store: Store
-    var onOpenMv: (MvItem) -> Void = { _ in }
+    @Environment(\.dismiss) private var dismiss
+    /// 播放页算好的封面，拿来当这页的模糊底
+    var art: UIImage?
 
+    @State private var mvTarget: MvItem?
     @State private var album: Album?
     @State private var rank: SongRank?
     @State private var versions: [Song] = []
@@ -1296,29 +1294,103 @@ struct PlayerRelatedPage: View {
     @State private var loadedHash = ""
     @State private var introOpen = false
 
+    private var insets: (top: CGFloat, bottom: CGFloat) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let win = scene?.windows.first { $0.isKeyWindow }
+        let ins = win?.safeAreaInsets ?? UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0)
+        return (ins.top, ins.bottom)
+    }
+
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 12) {
-                if let s = player.current {
-                    infoCard(s)
-                    if let r = rank, !r.rows.isEmpty { rankCard(r) }
-                    if !similarSongs.isEmpty {
-                        songCard("相似歌曲", similarSongs.count, similarSongs)
+        let w = UIScreen.main.bounds.width
+        let h = UIScreen.main.bounds.height
+        let ti = insets.top
+        let bi = insets.bottom
+
+        ZStack(alignment: .top) {
+            background
+                .frame(width: w, height: h)
+
+            VStack(spacing: 0) {
+                topBar
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 12) {
+                        if let s = player.current {
+                            infoCard(s)
+                            if let r = rank, !r.rows.isEmpty { rankCard(r) }
+                            if !similarSongs.isEmpty {
+                                songCard("相似歌曲", similarSongs.count, similarSongs)
+                            }
+                            if !versions.isEmpty {
+                                songCard("更多版本", versions.count, versions)
+                            }
+                            if !mvs.isEmpty { mvCard }
+                            AudioParamCard()
+                        } else {
+                            Text("还没在放歌")
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.5))
+                                .padding(.top, 60)
+                        }
                     }
-                    if !versions.isEmpty {
-                        songCard("更多版本", versions.count, versions)
-                    }
-                    if !mvs.isEmpty { mvCard }
-                } else {
-                    Hint(text: "还没在放歌").padding(.top, 40)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                    .padding(.bottom, bi + 20)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
-            .padding(.bottom, 16)
+            .padding(.top, ti)
+            .frame(width: w, height: h, alignment: .top)
+        }
+        .frame(width: w, height: h)
+        .ignoresSafeArea()
+        .background(Color(hex: 0x0C0E12))
+        .preferredColorScheme(.dark)
+        .fullScreenCover(item: $mvTarget) { mv in
+            MvView(mv: mv)
         }
         .onAppear { load() }
         .onChange(of: player.current?.hash) { _ in load() }
+    }
+
+    /// 封面糊底 + 深色罩，跟播放页同一套色系
+    private var background: some View {
+        ZStack {
+            Color(hex: 0x0C0E12)
+            if let ui = art {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: 45)
+                    .overlay(Color(hex: 0x0C0E12).opacity(0.74))
+            } else {
+                LinearGradient(colors: [Color(hex: 0x1C2530), Color(hex: 0x120F14)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .clipped()
+    }
+
+    private var topBar: some View {
+        ZStack {
+            Text("歌曲相关")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.white)
+
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
     }
 
     /// 相似歌曲要剔掉已经在「更多版本」里的同名版本
@@ -1549,7 +1621,7 @@ struct PlayerRelatedPage: View {
                                 GridItem(.flexible(), spacing: 10)],
                       spacing: 12) {
                 ForEach(mvs) { mv in
-                    Button { onOpenMv(mv) } label: { mvCell(mv) }
+                    Button { mvTarget = mv } label: { mvCell(mv) }
                         .buttonStyle(.plain)
                 }
             }
@@ -1637,63 +1709,61 @@ struct PlayerRelatedPage: View {
     }
 }
 
-// MARK: - 第四屏：数据（音频参数 + 成绩单）
+// MARK: - 音频参数卡（放在「歌曲相关」页底部）
 
-struct PlayerDataPage: View {
+struct AudioParamCard: View {
     @ObservedObject var player = Player.shared
     @State private var audio: AudioInfo?
     @State private var loadedHash = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("音频参数").font(.system(size: 13, weight: .semibold)).foregroundColor(T.text)
-                VStack(spacing: 0) {
-                    row("128K 码率", audio.map { $0.bitrate128 > 0 ? "\($0.bitrate128) kbps" : "--" } ?? "--")
-                    divider
-                    row("320K 码率", audio.map { $0.bitrate320 > 0 ? "\($0.bitrate320) kbps" : "--" } ?? "--")
-                    divider
-                    row("无损码率", audio.map { $0.bitrateFlac > 0 ? "\($0.bitrateFlac) kbps" : "--" } ?? "--")
-                    divider
-                    row("128K 体积", audio.map { sizeText($0.size128) } ?? "--")
-                    divider
-                    row("320K 体积", audio.map { sizeText($0.size320) } ?? "--")
-                    divider
-                    row("无损体积", audio.map { sizeText($0.sizeFlac) } ?? "--")
-                    if let lang = audio?.language, !lang.isEmpty {
-                        divider
-                        row("语言", lang)
-                    }
-                    divider
-                    row("时长", mmss(player.duration))
-                }
-                .kCard(14)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("音频参数")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white)
+                .padding(.bottom, 6)
 
-                Text("队列位置 \(player.currentIndex + 1) / \(player.queueSongs.count)")
-                    .font(.system(size: 11))
-                    .foregroundColor(T.sub)
-                    .padding(.top, 2)
+            VStack(spacing: 0) {
+                row("128K 码率", audio.map { $0.bitrate128 > 0 ? "\($0.bitrate128) kbps" : "--" } ?? "--")
+                divider
+                row("320K 码率", audio.map { $0.bitrate320 > 0 ? "\($0.bitrate320) kbps" : "--" } ?? "--")
+                divider
+                row("无损码率", audio.map { $0.bitrateFlac > 0 ? "\($0.bitrateFlac) kbps" : "--" } ?? "--")
+                divider
+                row("128K 体积", audio.map { sizeText($0.size128) } ?? "--")
+                divider
+                row("320K 体积", audio.map { sizeText($0.size320) } ?? "--")
+                divider
+                row("无损体积", audio.map { sizeText($0.sizeFlac) } ?? "--")
+                if let lang = audio?.language, !lang.isEmpty {
+                    divider
+                    row("语言", lang)
+                }
+                divider
+                row("时长", mmss(player.duration))
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 10)
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.07),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onAppear { load() }
         .onChange(of: player.current?.hash) { _ in load() }
     }
 
     private var divider: some View {
-        Divider().background(T.line)
+        Rectangle()
+            .fill(Color.white.opacity(0.08))
+            .frame(height: 0.6)
     }
 
     private func row(_ k: String, _ v: String) -> some View {
         HStack {
-            Text(k).font(.system(size: 12)).foregroundColor(T.dim)
+            Text(k).font(.system(size: 12.5)).foregroundColor(.white.opacity(0.45))
             Spacer()
-            Text(v).font(.system(size: 12, weight: .medium)).foregroundColor(T.text)
+            Text(v).font(.system(size: 12.5, weight: .medium)).foregroundColor(.white.opacity(0.88))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 9)
     }
 
     private func sizeText(_ bytes: Double) -> String {
