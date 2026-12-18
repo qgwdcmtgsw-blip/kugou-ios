@@ -1,0 +1,206 @@
+import SwiftUI
+
+// MARK: - 下载器（存沙盒 Documents/Downloads）
+
+final class DL: ObservableObject {
+    static let shared = DL()
+
+    @Published var active: [String] = []
+    private var tasks: [String: URLSessionDownloadTask] = [:]
+
+    static func folder() -> URL {
+        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let d = base.appendingPathComponent("Downloads", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: d.path) {
+            try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        }
+        return d
+    }
+
+    static func path(hash: String) -> String {
+        folder().appendingPathComponent(hash + ".mp3").path
+    }
+
+    func isDownloaded(_ hash: String) -> Bool {
+        FileManager.default.fileExists(atPath: DL.path(hash: hash))
+    }
+
+    func isBusy(_ hash: String) -> Bool { active.contains(hash) }
+
+    func download(_ song: Song) {
+        guard !isDownloaded(song.hash), !isBusy(song.hash) else { return }
+        active.append(song.hash)
+        Api.shared.songUrl(hash: song.hash) { [weak self] link in
+            guard let self = self else { return }
+            guard let link = link, let u = URL(string: link) else {
+                self.finish(song.hash)
+                return
+            }
+            let t = URLSession.shared.downloadTask(with: u) { tmp, _, err in
+                guard let tmp = tmp, err == nil else {
+                    DispatchQueue.main.async { self.finish(song.hash) }
+                    return
+                }
+                let dest = URL(fileURLWithPath: DL.path(hash: song.hash))
+                try? FileManager.default.removeItem(at: dest)
+                try? FileManager.default.moveItem(at: tmp, to: dest)
+                var s = song
+                s.localFile = dest.path
+                DispatchQueue.main.async {
+                    Store.shared.addDownload(s)
+                    self.finish(song.hash)
+                }
+            }
+            t.resume()
+            self.tasks[song.hash] = t
+        }
+    }
+
+    private func finish(_ hash: String) {
+        tasks[hash] = nil
+        active.removeAll { $0 == hash }
+    }
+}
+
+// MARK: - 本地音乐
+
+struct DownloadsView: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject var dl = DL.shared
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                if store.downloads.isEmpty {
+                    Hint(text: dl.active.isEmpty ? "还没有下载。播放页「更多」里有下载按钮" : "正在下载…")
+                } else {
+                    let list = store.downloads
+                    VStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                            HStack(spacing: 4) {
+                                SongRow(song: s, index: i, songs: list)
+                                Button {
+                                    store.removeDownload(s.hash)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 14))
+                                        .foregroundColor(T.sub)
+                                        .frame(width: 34, height: 34)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 96)
+        }
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle("本地音乐")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 私人电台
+
+struct RadioView: View {
+    @ObservedObject var player = Player.shared
+    @State private var loading = true
+    @State private var note = ""
+
+    private var side: CGFloat { UIScreen.main.bounds.width - 140 }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Spacer(minLength: 8)
+
+            if let s = player.current {
+                KCover(url: s.cover, size: side, radius: 24).kShadow()
+                VStack(spacing: 5) {
+                    Text(s.name)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundColor(T.text)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                    Text(s.singer).font(.system(size: 13)).foregroundColor(T.dim).lineLimit(1)
+                    Text("私人电台 · 按你的口味连着放").font(.system(size: 11)).foregroundColor(T.sub)
+                }
+                .padding(.horizontal, 24)
+            } else {
+                Spacer(minLength: 20)
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(.system(size: 40))
+                    .foregroundColor(T.accent.opacity(0.5))
+                Text(note.isEmpty ? (loading ? "正在为你选歌…" : "电台没拉到歌") : note)
+                    .font(.system(size: 13))
+                    .foregroundColor(T.dim)
+                Spacer(minLength: 20)
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 46) {
+                Button { fetch() } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 20))
+                        .foregroundColor(T.dim)
+                }
+                .buttonStyle(.plain)
+
+                Button { player.toggle() } label: {
+                    ZStack {
+                        Circle().fill(T.accent).frame(width: 66, height: 66)
+                        Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 25, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Button { player.next() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 20))
+                        .foregroundColor(T.dim)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button { player.next() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "hand.thumbsdown")
+                    Text("不喜欢，换一首")
+                }
+                .font(.system(size: 12))
+                .foregroundColor(T.sub)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(T.fill, in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 16)
+        }
+        .frame(maxWidth: .infinity)
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle("私人电台")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if player.queueSongs.isEmpty { fetch() }
+        }
+    }
+
+    private func fetch() {
+        loading = true
+        note = ""
+        Api.shared.personalFm { list in
+            loading = false
+            guard !list.isEmpty else {
+                note = "接口没返回歌，可能登录态失效"
+                return
+            }
+            player.play(list, at: 0)
+        }
+    }
+}

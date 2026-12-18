@@ -11,6 +11,8 @@ struct Song: Identifiable, Equatable, Codable {
     var cover: String
     var albumAudioId: String
     var albumId: String
+    /// 已下载时指向沙盒里的本地文件，边下边播/离线播放用
+    var localFile: String? = nil
     var id: String { hash }
 }
 
@@ -492,6 +494,31 @@ final class Api {
         let t = s.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: "\r", with: "")
         guard let d = Data(base64Encoded: t, options: .ignoreUnknownCharacters) else { return "" }
         return String(data: d, encoding: .utf8) ?? ""
+    }
+
+    // MARK: - 私人电台
+
+    func personalFm(_ cb: @escaping ([Song]) -> Void) {
+        get("/personal/fm", ["mode": "normal", "p": "1", "n": "10"]) { o in
+            let raw = jobjs(oval(o, "data"), "song_list")
+            let list: [Song] = raw.compactMap { it in
+                let hash = sval(it, "hash")
+                let name = sval(it, "songname", "filename")
+                let singer = sval(it, "author_name")
+                guard !hash.isEmpty, !name.isEmpty else { return nil }
+                return Song(
+                    hash: hash,
+                    name: cleanName(name, singer),
+                    singer: singer,
+                    album: sval(it, "album_name"),
+                    duration: secOf(ival(it, "time_length", "timelength")),
+                    cover: coverURL(sval(it, "sizable_cover", "cover"), size: "480"),
+                    albumAudioId: sval(it, "mixsongid"),
+                    albumId: sval(it, "album_id")
+                )
+            }
+            cb(list)
+        }
     }
 
     // MARK: 映射

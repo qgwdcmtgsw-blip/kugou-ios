@@ -14,6 +14,29 @@ struct HomeView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 14) {
+                    NavigationLink(destination: RadioView()) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 42, height: 42)
+                                .background(T.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("私人电台").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
+                                Text("按你的口味连着放，不喜欢就换").font(.system(size: 11)).foregroundColor(T.dim)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(T.sub)
+                        }
+                        .padding(12)
+                        .kCard(14)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+
                     if !daily.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {

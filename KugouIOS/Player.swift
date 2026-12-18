@@ -91,6 +91,11 @@ final class Player: ObservableObject {
             guard let self = self, self.current?.hash == song.hash else { return }
             self.lyric = parseLrc(text)
         }
+        if let f = song.localFile, !f.isEmpty, FileManager.default.fileExists(atPath: f) {
+            loading = false
+            startFile(URL(fileURLWithPath: f))
+            return
+        }
         Api.shared.songUrl(hash: song.hash) { [weak self] url in
             guard let self = self else { return }
             self.loading = false
@@ -107,8 +112,16 @@ final class Player: ObservableObject {
         }
     }
 
-    func toggle() {
-        if av.timeControlStatus == .playing {
+    /// 本地文件直接播（已下载的歌，断网也能放）
+    private func startFile(_ u: URL) {
+        av.replaceCurrentItem(with: AVPlayerItem(url: u))
+        av.play()
+        playing = true
+        startTimer()
+        updateNowPlaying()
+    }
+
+    func toggle() {        if av.timeControlStatus == .playing {
             av.pause()
             playing = false
         } else {
@@ -462,6 +475,7 @@ struct PlayerLyricPage: View {
 
 struct PlayerMemoryPage: View {
     @ObservedObject var player = Player.shared
+    @ObservedObject var dl = DL.shared
     @EnvironmentObject var store: Store
 
     var body: some View {
@@ -491,6 +505,10 @@ struct PlayerMemoryPage: View {
                         }
                         action("text.bubble", "评论") { player.showComments = true }
                         action("list.bullet", "队列") { player.showQueue = true }
+                        action(dl.isDownloaded(s.hash) ? "checkmark.circle.fill" : "arrow.down.circle",
+                               dl.isDownloaded(s.hash) ? "已下载" : (dl.isBusy(s.hash) ? "下载中" : "下载")) {
+                            DL.shared.download(s)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: 9) {

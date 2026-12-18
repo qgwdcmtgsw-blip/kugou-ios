@@ -35,6 +35,11 @@ final class Store: ObservableObject {
         didSet { d.set(Store.encodeSongs(recent), forKey: "recentSongs") }
     }
 
+    /// 已下载的歌（本地音乐），文件在沙盒 Documents/Downloads
+    @Published var downloads: [Song] {
+        didSet { d.set(Store.encodeSongs(downloads), forKey: "downloadSongs") }
+    }
+
     var loggedIn: Bool { !cookie.isEmpty && !userId.isEmpty }
 
     private init() {
@@ -47,6 +52,11 @@ final class Store: ObservableObject {
         favHashes = d.stringArray(forKey: "favHashes") ?? []
         searchHistory = d.stringArray(forKey: "searchHistory") ?? []
         recent = Store.decodeSongs(d.string(forKey: "recentSongs") ?? "")
+        downloads = Store.decodeSongs(d.string(forKey: "downloadSongs") ?? "")
+            .filter { s in
+                guard let f = s.localFile else { return false }
+                return FileManager.default.fileExists(atPath: f)
+            }
     }
 
     private static func encodeSongs(_ list: [Song]) -> String {
@@ -68,6 +78,19 @@ final class Store: ObservableObject {
     }
 
     func clearRecent() { recent = [] }
+
+    func addDownload(_ s: Song) {
+        var list = downloads.filter { $0.hash != s.hash }
+        list.insert(s, at: 0)
+        downloads = list
+    }
+
+    func removeDownload(_ hash: String) {
+        if let f = downloads.first(where: { $0.hash == hash })?.localFile {
+            try? FileManager.default.removeItem(atPath: f)
+        }
+        downloads = downloads.filter { $0.hash != hash }
+    }
 
     func isFav(_ hash: String) -> Bool { favHashes.contains(hash) }
 
