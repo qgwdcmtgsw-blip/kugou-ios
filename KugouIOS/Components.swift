@@ -3,6 +3,9 @@ import SwiftUI
 /// 歌单 / 榜单 / 歌手 通用卡片（2 列网格用）
 struct TileCard: View {
     let tile: Tile
+    /// 只有首页「编辑精选」才在标题下面带一行副标题
+    var showSub: Bool = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear
@@ -14,7 +17,52 @@ struct TileCard: View {
                 .foregroundColor(T.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
-            Text(tile.sub).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+            if showSub && !tile.sub.isEmpty {
+                Text(tile.sub).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// 歌单广场卡片（3 列）：方图 + 左下播放量 + 右下播放键 + 两行标题
+struct PlazaCard: View {
+    let tile: Tile
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay(KCover(url: tile.cover, radius: 10))
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 3) {
+                        if tile.playCount > 0 {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 8, weight: .bold))
+                            Text(numText(tile.playCount))
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.bottom, 6)
+                    .background(
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.0), Color.black.opacity(0.45)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            Text(tile.name)
+                .font(.system(size: 13))
+                .foregroundColor(T.text)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

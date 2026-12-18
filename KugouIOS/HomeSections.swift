@@ -267,54 +267,95 @@ struct SingerListView: View {
 
 struct AllPlaylistsView: View {
     @State private var tiles: [Tile] = []
-    @State private var page = 1
+    @State private var cats: [TagName] = []
+    @State private var cat = "0"
     @State private var loading = false
-    @State private var end = false
+    @State private var loadedOnce = false
 
-    private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let cols = [GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: cols, spacing: 18) {
-                ForEach(tiles) { t in
-                    NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
-                        TileCard(tile: t)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                chips
+                LazyVGrid(columns: cols, spacing: 16) {
+                    ForEach(tiles) { t in
+                        NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
+                            PlazaCard(tile: t)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 16)
+
+                if tiles.isEmpty {
+                    Hint(text: loading ? "加载中…" : "没拉到歌单")
+                }
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 100)
+        }
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle("歌单广场")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            guard !loadedOnce else { return }
+            loadedOnce = true
+            loadCats()
+            load()
+        }
+    }
+
+    // MARK: 分类切换
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                chipItem("0", "推荐")
+                ForEach(cats) { c in
+                    chipItem(c.id, c.name)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
-
-            if tiles.isEmpty {
-                Hint(text: loading ? "加载中…" : "没拉到歌单")
-            } else if !end {
-                Button { page += 1; load() } label: {
-                    Text(loading ? "加载中…" : "加载更多")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(T.accent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                }
-            }
         }
-        .background(T.bg.ignoresSafeArea())
-        .navigationTitle("歌单")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if tiles.isEmpty { load() } }
+    }
+
+    private func chipItem(_ id: String, _ name: String) -> some View {
+        Button {
+            guard cat != id else { return }
+            cat = id
+            tiles = []
+            load()
+        } label: {
+            Text(name)
+                .font(.system(size: 16, weight: cat == id ? .semibold : .regular))
+                .foregroundColor(cat == id ? T.text : T.sub)
+                .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 数据（和飞牛一样走 top_playlist，只取 12 条）
+
+    private func loadCats() {
+        Api.shared.playlistTags { groups in
+            // 和酷狗歌单广场一致：Hi-Res 打头，再跟「场景」下面的学习 / 下午茶 / 睡前 / 运动……
+            var out: [TagName] = [TagName(id: "11292", name: "Hi-Res")]
+            if let scene = groups.first(where: { $0.name.contains("场景") }) ?? groups.first {
+                out.append(contentsOf: scene.children)
+            }
+            cats = out
+        }
     }
 
     private func load() {
         guard !loading else { return }
         loading = true
-        Api.shared.playlists(page: page) { list in
+        Api.shared.playlists(categoryId: cat, page: 1, size: 12) { list in
             loading = false
-            if list.isEmpty { end = true }
-            var seen = Set(tiles.map { $0.id })
-            for t in list where !seen.contains(t.id) {
-                tiles.append(t)
-                seen.insert(t.id)
-            }
+            tiles = list
         }
     }
 }

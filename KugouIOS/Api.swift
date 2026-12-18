@@ -25,6 +25,8 @@ struct Tile: Identifiable {
     var extra: String = ""
     /// 榜单分组（classify 1..5），非榜单为空
     var group: String = ""
+    /// 歌单播放量（歌单广场卡片左下角那个数字）
+    var playCount: Int = 0
 }
 
 /// 首页轮播（/pc/diantai 里能跳专辑的那些，即飞牛首页那排「新专辑」）
@@ -348,22 +350,14 @@ final class Api {
 
     // MARK: 歌单 / 榜单
 
-    func playlists(page: Int = 1, _ cb: @escaping ([Tile]) -> Void) {
-        get("/top/playlist", ["tagid": "0", "page": "\(page)", "pagesize": "24"]) { o in
-            let list = jobjs(oval(o, "data"), "special_list").isEmpty
+    /// 歌单广场 / 首页编辑精选：和飞牛一样走 top_playlist（/top/playlist + category_id）
+    func playlists(categoryId: String = "0", page: Int = 1, size: Int = 12,
+                   _ cb: @escaping ([Tile]) -> Void) {
+        get("/top/playlist", ["category_id": categoryId, "page": "\(page)", "pagesize": "\(size)"]) { o in
+            let arr = jobjs(oval(o, "data"), "special_list").isEmpty
                 ? jobjs(o, "special_list") : jobjs(oval(o, "data"), "special_list")
-            cb(list.compactMap { p -> Tile? in
-                let id = sval(p, "global_collection_id", "specialid")
-                if id.isEmpty { return nil }
-                let n = max(ival(p, "percount"), ival(p, "songcount"))
-                return Tile(
-                    id: id,
-                    name: sval(p, "specialname", "special_name"),
-                    cover: coverURL(sval(p, "imgurl", "flexible_cover", "pic")),
-                    sub: n > 0 ? "\(n) 首" : "精选歌单",
-                    kind: 1
-                )
-            })
+            // 服务端会无视 pagesize 一次吐 40 条，这里本地截断到需要的条数
+            cb(Array(arr.compactMap { self.mapTile($0) }.prefix(size)))
         }
     }
 
@@ -777,13 +771,15 @@ final class Api {
             name: sval(p, "specialname", "name"),
             cover: coverURL(sval(p, "imgurl", "flexible_cover", "img", "pic")),
             sub: n > 0 ? "\(n) 首" : "精选歌单",
-            kind: 1
+            kind: 1,
+            playCount: ival(p, "play_count", "play_total")
         )
     }
 
+    /// 相似歌单 / 按分类取歌单，同样走 category_id
     func playlistsByTag(_ tagId: String, page: Int = 1, size: Int = 14,
                         _ cb: @escaping ([Tile]) -> Void) {
-        get("/top/playlist", ["tagid": tagId, "page": "\(page)", "pagesize": "\(size)"]) { o in
+        get("/top/playlist", ["category_id": tagId, "page": "\(page)", "pagesize": "\(size)"]) { o in
             let data = oval(o, "data")
             var arr = jobjs(data, "special_list")
             if arr.isEmpty { arr = jobjs(o, "special_list") }

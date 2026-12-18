@@ -14,7 +14,6 @@ struct HomeView: View {
     @State private var banners: [BannerItem] = []
     @State private var page = 1
     @State private var loading = false
-    @State private var end = false
 
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private let cols3 = [GridItem(.flexible(), spacing: 10),
@@ -224,14 +223,20 @@ struct HomeView: View {
 
     private var playlistSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHead(title: "推荐歌单") {
-                Text("曲库精选").font(.system(size: 11)).foregroundColor(T.sub)
+            SectionHead(title: "编辑精选") {
+                NavigationLink(destination: AllPlaylistsView()) {
+                    HStack(spacing: 2) {
+                        Text("更多").font(.system(size: 12)).foregroundColor(T.dim)
+                        Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(T.sub)
+                    }
+                }
+                .buttonStyle(.plain)
             }
 
             LazyVGrid(columns: cols, spacing: 18) {
                 ForEach(tiles) { t in
                     NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
-                        TileCard(tile: t)
+                        TileCard(tile: t, showSub: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -239,17 +244,6 @@ struct HomeView: View {
 
             if tiles.isEmpty {
                 Hint(text: loading ? "加载中…" : "没拉到歌单，下拉重试")
-            } else if !end {
-                Button {
-                    page += 1
-                    loadPlaylists()
-                } label: {
-                    Text(loading ? "加载中…" : "加载更多")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(T.accent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                }
             }
         }
         .padding(.horizontal, 16)
@@ -273,14 +267,9 @@ struct HomeView: View {
     private func loadPlaylists() {
         guard !loading else { return }
         loading = true
-        Api.shared.playlists(page: page) { list in
+        Api.shared.playlists(categoryId: "0", page: 1, size: 12) { list in
             loading = false
-            if list.isEmpty { end = true }
-            var seen = Set(tiles.map { $0.id })
-            for t in list where !seen.contains(t.id) {
-                tiles.append(t)
-                seen.insert(t.id)
-            }
+            tiles = list
         }
     }
 }
