@@ -188,7 +188,7 @@ struct MineView: View {
                         Text("全部").font(.system(size: 12)).foregroundColor(T.dim)
                     }
                     .buttonStyle(.plain)
-                    Button { Player.shared.play(store.recent, at: 0) } label: {
+                    Button { Player.shared.play(store.recent, at: 0, from: "最近听过") } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "play.fill").font(.system(size: 9))
                             Text("播放全部").font(.system(size: 12))
@@ -205,7 +205,7 @@ struct MineView: View {
                     HStack(spacing: 12) {
                         let list = Array(store.recent.prefix(10))
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                            Button { Player.shared.play(list, at: i) } label: {
+                            Button { Player.shared.play(list, at: i, from: "最近听过") } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     KCover(url: s.cover, size: 92, radius: 12)
                                     Text(s.name)
@@ -368,7 +368,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.3").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.4").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

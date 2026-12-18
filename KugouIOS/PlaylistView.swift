@@ -23,7 +23,7 @@ struct PlaylistView: View {
             LazyVStack(spacing: 0) {
                 header
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                    SongRow(song: s, index: i, songs: songs)
+                    SongRow(song: s, index: i, songs: songs, source: title)
                     Divider().background(T.line).padding(.leading, 76)
                 }
                 if !end && !songs.isEmpty {
@@ -103,7 +103,7 @@ struct PlaylistView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    if !songs.isEmpty { player.play(songs, at: 0) }
+                    if !songs.isEmpty { player.play(songs, at: 0, from: title) }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))

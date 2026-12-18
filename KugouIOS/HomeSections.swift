@@ -125,7 +125,7 @@ struct RecentView: View {
                             Image(systemName: "trash").foregroundColor(T.dim)
                         }
                     }
-                    Button { player.play(store.recent, at: 0) } label: {
+                    Button { player.play(store.recent, at: 0, from: "播放历史") } label: {
                         Image(systemName: "play.fill").foregroundColor(T.accent)
                     }
                     .disabled(store.recent.isEmpty)
@@ -169,7 +169,7 @@ struct NewSongsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { player.play(songs, at: 0) } label: {
+                Button { player.play(songs, at: 0, from: "新歌速递") } label: {
                     Image(systemName: "play.fill").foregroundColor(T.accent)
                 }
                 .disabled(songs.isEmpty)

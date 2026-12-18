@@ -24,6 +24,8 @@ struct SongRow: View {
     let song: Song
     let index: Int
     let songs: [Song]
+    /// 队列页里「来自：xxx」用的来源名
+    var source: String = "歌曲列表"
     @EnvironmentObject var player: Player
     @EnvironmentObject var store: Store
 
@@ -65,7 +67,7 @@ struct SongRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-        .onTapGesture { player.play(songs, at: index) }
+        .onTapGesture { player.play(songs, at: index, from: source) }
     }
 }
 

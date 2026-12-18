@@ -221,7 +221,7 @@ struct SearchView: View {
                             Text("查看全部").font(.system(size: 11)).foregroundColor(T.dim)
                         }
                         .buttonStyle(.plain)
-                        Button { player.play(songs, at: 0) } label: {
+                        Button { player.play(songs, at: 0, from: "搜索结果") } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "play.fill").font(.system(size: 9))
                                 Text("播放全部").font(.system(size: 11))

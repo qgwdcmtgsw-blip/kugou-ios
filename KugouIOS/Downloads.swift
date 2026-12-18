@@ -241,7 +241,7 @@ struct RadioView: View {
                 note = "接口没返回歌，可能登录态失效"
                 return
             }
-            player.play(list, at: 0)
+            player.play(list, at: 0, from: "本地音乐")
         }
     }
 }

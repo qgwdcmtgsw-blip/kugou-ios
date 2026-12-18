@@ -163,7 +163,7 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(Array(news.prefix(8).enumerated()), id: \.element.id) { i, s in
-                        Button { player.play(news, at: i) } label: {
+                        Button { player.play(news, at: i, from: "新歌速递") } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 KCover(url: s.cover, size: 118, radius: 12)
                                 Text(s.name)
@@ -195,7 +195,7 @@ struct HomeView: View {
                         Text("全部").font(.system(size: 12)).foregroundColor(T.dim)
                     }
                     .buttonStyle(.plain)
-                    Button { player.play(daily, at: 0) } label: {
+                    Button { player.play(daily, at: 0, from: "每日推荐") } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "play.fill").font(.system(size: 10))
                             Text("播放全部").font(.system(size: 12))

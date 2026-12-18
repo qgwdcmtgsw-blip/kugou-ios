@@ -48,9 +48,16 @@ final class Player: ObservableObject {
     @Published var lyric: [LyricLine] = []
     @Published var showQueue = false
     @Published var showComments = false
+    /// 队列是从哪儿播起来的（队列页里显示「来自：xxx」）
+    @Published var sourceName = "播放队列"
+    /// 0 顺序循环 1 单曲循环 2 随机
+    @Published var repeatMode = 0
+    /// 点「最近」时递增，队列页据此滚到当前行
+    @Published var focusToken = 0
 
-    private var queue: [Song] = []
-    private var index = 0
+    // 队列和下标都要能被界面观察到（删歌 / 换曲后队列页要立刻刷新）
+    @Published private var queue: [Song] = []
+    @Published private var index = 0
 
     var queueSongs: [Song] { queue }
     var currentIndex: Int { index }
@@ -71,10 +78,11 @@ final class Player: ObservableObject {
 
     // MARK: 播放控制
 
-    func play(_ songs: [Song], at: Int = 0) {
+    func play(_ songs: [Song], at: Int = 0, from: String = "播放队列") {
         guard !songs.isEmpty, at < songs.count else { return }
         queue = songs.map { Store.normalized($0) }
         index = at
+        sourceName = from
         load()
     }
 
@@ -139,8 +147,49 @@ final class Player: ObservableObject {
 
     func next(auto: Bool = false) {
         guard !queue.isEmpty else { return }
-        index = (index + 1) % queue.count
+        if auto && repeatMode == 1 {
+            // 单曲循环：重头再放这首
+            index = currentIndex
+            load()
+            return
+        }
+        if repeatMode == 2, queue.count > 1 {
+            // 随机：避开当前这首
+            var i = index
+            while i == index { i = Int.random(in: 0..<queue.count) }
+            index = i
+        } else {
+            index = (index + 1) % queue.count
+        }
         load()
+    }
+
+    /// 顺序 → 单曲 → 随机 循环切换
+    func cycleRepeat() { repeatMode = (repeatMode + 1) % 3 }
+
+    /// 让队列页滚回正在播放的那行
+    func revealCurrent() { focusToken &+= 1 }
+
+    /// 从队列里删掉一首（删的是当前这首就顺势播下一位）
+    func removeAt(_ i: Int) {
+        guard i >= 0, i < queue.count else { return }
+        let wasCurrent = i == index
+        queue.remove(at: i)
+        if queue.isEmpty {
+            av.pause()
+            playing = false
+            current = nil
+            index = 0
+            return
+        }
+        if i < index {
+            index -= 1
+        } else if wasCurrent {
+            index = min(index, queue.count - 1)
+            load()
+        } else if index >= queue.count {
+            index = queue.count - 1
+        }
     }
 
     func prev() {
@@ -668,59 +717,291 @@ struct PlayerDataPage: View {
 
 struct QueuePanel: View {
     @ObservedObject var player = Player.shared
+    @EnvironmentObject var store: Store
     var onClose: () -> Void
+
+    @State private var tab = 0        // 0 正在播放 1 单曲足迹 2 歌单足迹
+    @State private var editing = false
+
+    private let tabs = ["正在播放", "单曲足迹", "歌单足迹"]
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("播放队列").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
-                Text("\(player.queueSongs.count) 首").font(.system(size: 11)).foregroundColor(T.sub)
-                Spacer()
-                Button { onClose() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(T.dim)
-                        .frame(width: 32, height: 32)
+            Capsule()
+                .fill(T.sub.opacity(0.3))
+                .frame(width: 38, height: 4)
+                .padding(.top, 8)
+
+            tabBar
+
+            if tab == 0 {
+                queueList
+            } else if tab == 1 {
+                footprintList
+            } else {
+                playlistFootprint
+            }
+
+            bottomBar
+        }
+        .background(T.card)
+    }
+
+    // MARK: 顶部三页签
+
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ForEach(tabs.indices, id: \.self) { i in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) { tab = i }
+                } label: {
+                    VStack(spacing: 6) {
+                        Text(tabs[i])
+                            .font(.system(size: 15, weight: tab == i ? .semibold : .regular))
+                            .foregroundColor(tab == i ? T.text : T.sub)
+                        Rectangle()
+                            .fill(tab == i ? T.accent : Color.clear)
+                            .frame(width: 18, height: 2.5)
+                            .clipShape(Capsule())
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            Divider().background(T.line)
+        }
+    }
 
-            ScrollView {
+    // MARK: 正在播放
+
+    private var queueList: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(player.queueSongs.enumerated()), id: \.offset) { i, s in
-                        Button { player.playAt(i) } label: {
-                            HStack(spacing: 10) {
-                                ZStack {
-                                    if i == player.currentIndex {
-                                        Image(systemName: "speaker.wave.2.fill")
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundColor(T.accent)
-                                    }
-                                }
-                                .frame(width: 14)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(s.name)
-                                        .font(.system(size: 13, weight: i == player.currentIndex ? .semibold : .regular))
-                                        .foregroundColor(i == player.currentIndex ? T.accent : T.text)
-                                        .lineLimit(1)
-                                    Text(s.singer).font(.system(size: 11)).foregroundColor(T.dim).lineLimit(1)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        Divider().background(T.line).padding(.leading, 48)
+                    sourceRow
+                    ForEach(player.queueSongs.indices, id: \.self) { i in
+                        let s = player.queueSongs[i]
+                        queueRow(song: s, index: i)
+                            .id(i)
+                    }
+                    if player.queueSongs.isEmpty {
+                        Hint(text: "队列是空的，去挑首歌唱")
+                            .padding(.top, 20)
                     }
                 }
-                .padding(.bottom, 20)
+                .padding(.bottom, 90)
+            }
+            .onReceive(player.$focusToken) { _ in
+                guard !player.queueSongs.isEmpty else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(player.currentIndex, anchor: .center)
+                }
             }
         }
-        .background(T.card)
+    }
+
+    private var sourceRow: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "link")
+                .font(.system(size: 11))
+                .foregroundColor(T.sub)
+            Text("来自：\(player.sourceName)")
+                .font(.system(size: 11))
+                .foregroundColor(T.dim)
+                .lineLimit(1)
+            Text("已播 \(min(player.currentIndex + 1, player.queueSongs.count))/\(player.queueSongs.count)")
+                .font(.system(size: 11))
+                .foregroundColor(T.sub)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+    }
+
+    private func queueRow(song s: Song, index i: Int) -> some View {
+        let isCurrent = i == player.currentIndex
+        return HStack(spacing: 10) {
+            if editing {
+                Button { player.removeAt(i) } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(.red)
+                }
+                .buttonStyle(.plain)
+            }
+            Button { player.playAt(i) } label: {
+                HStack(spacing: 10) {
+                    KCover(url: s.cover, size: 40, radius: 8)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(s.name)
+                            .font(.system(size: 14, weight: isCurrent ? .semibold : .regular))
+                            .foregroundColor(isCurrent ? T.accent : T.text)
+                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            Text(s.singer)
+                                .font(.system(size: 11))
+                                .foregroundColor(T.dim)
+                                .lineLimit(1)
+                            if isCurrent {
+                                Text("播放中")
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundColor(T.accent)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .overlay(Capsule().stroke(T.accent.opacity(0.6), lineWidth: 0.8))
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button { store.toggleFav(s.hash) } label: {
+                Image(systemName: store.isFav(s.hash) ? "heart.fill" : "heart")
+                    .font(.system(size: 16))
+                    .foregroundColor(store.isFav(s.hash) ? T.accent : T.sub)
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+
+            Button { player.removeAt(i) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14))
+                    .foregroundColor(T.sub)
+                    .frame(width: 30, height: 34)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+    }
+
+    // MARK: 单曲足迹（最近听过的歌）
+
+    private var footprintList: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                if store.recent.isEmpty {
+                    Hint(text: "还没有听歌足迹").padding(.top, 20)
+                } else {
+                    ForEach(store.recent.indices, id: \.self) { i in
+                        let s = store.recent[i]
+                        HStack(spacing: 10) {
+                            Button { player.play(store.recent, at: i, from: "单曲足迹") } label: {
+                                HStack(spacing: 10) {
+                                    KCover(url: s.cover, size: 40, radius: 8)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(s.name)
+                                            .font(.system(size: 14))
+                                            .foregroundColor(T.text)
+                                            .lineLimit(1)
+                                        Text(s.singer)
+                                            .font(.system(size: 11))
+                                            .foregroundColor(T.dim)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Button { store.toggleFav(s.hash) } label: {
+                                Image(systemName: store.isFav(s.hash) ? "heart.fill" : "heart")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(store.isFav(s.hash) ? T.accent : T.sub)
+                                    .frame(width: 34, height: 34)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 7)
+                    }
+                }
+            }
+            .padding(.top, 6)
+            .padding(.bottom, 90)
+        }
+    }
+
+    // MARK: 歌单足迹（本机没记录，先给空态）
+
+    private var playlistFootprint: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 8) {
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 26))
+                    .foregroundColor(T.sub)
+                Text("歌单足迹还没做")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(T.text)
+                Text("现在只记单曲播放记录；等接口把「最近播过的歌单」补上再来填这块")
+                    .font(.system(size: 11))
+                    .foregroundColor(T.dim)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 70)
+            .padding(.bottom, 90)
+        }
+    }
+
+    // MARK: 底部悬浮操作条
+
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            barButton(repeatIcon, repeatTitle, active: player.repeatMode != 0) {
+                player.cycleRepeat()
+            }
+            barButton(editing ? "checkmark" : "square.and.pencil", editing ? "完成" : "编辑", active: editing) {
+                withAnimation(.easeInOut(duration: 0.18)) { editing.toggle() }
+            }
+            barButton("clock", "最近") { player.revealCurrent() }
+            barButton("chevron.down", "收起") { onClose() }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .background(
+            T.card
+                .overlay(T.line.frame(height: 0.5), alignment: .top)
+        )
+    }
+
+    private var repeatIcon: String {
+        switch player.repeatMode {
+        case 1: return "repeat.1"
+        case 2: return "shuffle"
+        default: return "repeat"
+        }
+    }
+
+    private var repeatTitle: String {
+        switch player.repeatMode {
+        case 1: return "单曲"
+        case 2: return "随机"
+        default: return "顺序"
+        }
+    }
+
+    private func barButton(_ icon: String, _ title: String, active: Bool = false,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .medium))
+                Text(title).font(.system(size: 10))
+            }
+            .foregroundColor(active ? T.accent : T.dim)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
