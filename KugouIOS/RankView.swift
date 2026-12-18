@@ -20,14 +20,15 @@ struct RankView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(0..<groups.count, id: \.self) { i in
-                            let g = groups[i]
-                            Button { sel = g.id } label {
-                                Text("\(g.name) \(tiles.filter { $0.group == "\(g.id)" }.count)")
-                                    .font(.system(size: 13, weight: sel == g.id ? .semibold : .regular))
-                                    .foregroundColor(sel == g.id ? .white : T.dim)
+                            Button {
+                                sel = groups[i].id
+                            } label: {
+                                Text("\(groups[i].name) \(tiles.filter { $0.group == "\(groups[i].id)" }.count)")
+                                    .font(.system(size: 13, weight: sel == groups[i].id ? .semibold : .regular))
+                                    .foregroundColor(sel == groups[i].id ? .white : T.dim)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 7)
-                                    .background(sel == g.id ? T.accent : T.fill, in: Capsule())
+                                    .background(sel == groups[i].id ? T.accent : T.fill, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
