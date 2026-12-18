@@ -29,6 +29,16 @@ struct HomeView: View {
                     if !banners.isEmpty {
                         HeroCarousel(items: banners)
                             .padding(.horizontal, 16)
+                    } else {
+                        // 还没拉到横幅时先占住高度，避免首屏跳一下
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(T.fill)
+                            .frame(height: 152)
+                            .overlay(
+                                ProgressView()
+                                    .tint(T.sub)
+                            )
+                            .padding(.horizontal, 16)
                     }
                     quickRow
                     entryGrid
@@ -241,7 +251,7 @@ struct HomeView: View {
 
     private func loadAll() {
         if banners.isEmpty {
-            Api.shared.yuekuBanner { banners = $0 }
+            Api.shared.heroBanners { banners = $0 }
         }
         if tiles.isEmpty { loadPlaylists() }
         if daily.isEmpty {

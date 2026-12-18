@@ -13,38 +13,22 @@ struct HeroCarousel: View {
         ZStack(alignment: .bottom) {
             TabView(selection: $idx) {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, b in
-                    ZStack(alignment: .bottomLeading) {
-                        AsyncImage(url: URL(string: b.image),
-                                   transaction: .init(animation: .easeOut(duration: 0.2))) { phase in
-                            switch phase {
-                            case .success(let img):
-                                img.resizable().scaledToFill()
-                            default:
-                                T.fill
+                    Group {
+                        if b.albumId.isEmpty {
+                            HeroCell(item: b)
+                                .onTapGesture {
+                                    guard let u = URL(string: b.link) else { return }
+                                    UIApplication.shared.open(u)
+                                }
+                        } else {
+                            NavigationLink(destination: AlbumView(album: Album(
+                                id: b.albumId, name: b.title, cover: b.image,
+                                singer: "", date: "", count: 0
+                            ))) {
+                                HeroCell(item: b)
                             }
+                            .buttonStyle(.plain)
                         }
-                        LinearGradient(colors: [.clear, .black.opacity(0.6)],
-                                       startPoint: .center, endPoint: .bottom)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(b.title)
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                            Text(b.link.isEmpty ? "" : "点按查看")
-                                .font(.system(size: 10))
-                                .foregroundColor(.white.opacity(0.85))
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 14)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 152)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard !b.link.isEmpty, let u = URL(string: b.link) else { return }
-                        UIApplication.shared.open(u)
                     }
                     .tag(i)
                 }
@@ -69,6 +53,42 @@ struct HeroCarousel: View {
                 idx = (idx + 1) % items.count
             }
         }
+    }
+}
+
+private struct HeroCell: View {
+    let item: BannerItem
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            AsyncImage(url: URL(string: item.image),
+                       transaction: .init(animation: .easeOut(duration: 0.2))) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().scaledToFill()
+                default:
+                    T.fill
+                }
+            }
+            LinearGradient(colors: [.clear, .black.opacity(0.6)],
+                           startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text("新专辑 · 点按查看")
+                    .font(.system(size: 10))
+                    .foregroundColor(.white.opacity(0.85))
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 152)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 

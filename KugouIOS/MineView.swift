@@ -3,6 +3,8 @@ import SwiftUI
 struct MineView: View {
     @EnvironmentObject var store: Store
     var onLogin: () -> Void
+    /// 点「排行榜」这类 Tab 页入口时切 Tab
+    var onTab: (Int) -> Void = { _ in }
 
     @State private var mine: [Tile] = []
     @State private var loaded = false
@@ -12,12 +14,12 @@ struct MineView: View {
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 16) {
+                    themeCard
                     hero
-                    statRow
-                    mineBlock
+                    chipRows
                     recentBlock
-                    actionBlock
+                    mineBlock
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -29,12 +31,46 @@ struct MineView: View {
                 ToolbarItem(placement: .principal) {
                     Text("我的").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
                 }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    NavigationLink(destination: SettingsView()) {
+                        Image(systemName: "gearshape").foregroundColor(T.dim)
+                    }
+                }
             }
             .onAppear {
                 if store.loggedIn && !loaded { loadMine() }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    // MARK: 外观主题（对齐飞牛：主题卡放在最上面）
+
+    private var themeCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.system(size: 12))
+                    .foregroundColor(T.accent)
+                Text("外观主题").font(.system(size: 13, weight: .semibold)).foregroundColor(T.text)
+            }
+            Picker("", selection: Binding(
+                get: { store.theme },
+                set: { store.theme = $0 }
+            )) {
+                Text("跟随系统").tag("auto")
+                Text("浅色").tag("light")
+                Text("深色").tag("dark")
+            }
+            .pickerStyle(.segmented)
+            Text("白天用浅色更通透，夜间用深色更护眼；选「跟随系统」会随手机外观自动切换。")
+                .font(.system(size: 10))
+                .foregroundColor(T.sub)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .kCard(14)
     }
 
     private var hero: some View {
@@ -67,26 +103,50 @@ struct MineView: View {
         .kCard(16)
     }
 
-    private var statRow: some View {
-        HStack(spacing: 10) {
-            stat("\(store.favHashes.count)", "收藏")
-            stat("\(mine.count)", "我的歌单")
-            stat("\(playerCount())", "队列")
+    // MARK: 两行快捷 chips（对齐飞牛的按钮排布）
+
+    private var chipRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                NavigationLink(destination: DownloadsView()) {
+                    mineChip("music.note", store.downloads.isEmpty ? "本地歌曲" : "本地歌曲 \(store.downloads.count)")
+                }
+                .buttonStyle(.plain)
+                NavigationLink(destination: RecentView()) {
+                    mineChip("clock.arrow.circlepath", "播放历史")
+                }
+                .buttonStyle(.plain)
+                NavigationLink(destination: FavoritesView()) {
+                    mineChip("heart", "我的收藏 \(store.favHashes.count)")
+                }
+                .buttonStyle(.plain)
+            }
+            HStack(spacing: 8) {
+                Button { onTab(1) } label: {
+                    mineChip("chart.bar", "排行榜")
+                }
+                .buttonStyle(.plain)
+                NavigationLink(destination: AllPlaylistsView()) {
+                    mineChip("square.grid.2x2", "歌单广场")
+                }
+                .buttonStyle(.plain)
+                NavigationLink(destination: SettingsView()) {
+                    mineChip("gearshape", "设置")
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
-    private func playerCount() -> Int {
-        Player.shared.current == nil ? 0 : 1
-    }
-
-    private func stat(_ n: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(n).font(.system(size: 17, weight: .bold)).foregroundColor(T.text)
-            Text(label).font(.system(size: 11)).foregroundColor(T.dim)
+    private func mineChip(_ icon: String, _ title: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+            Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1)
         }
+        .foregroundColor(T.dim)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .kCard(14)
+        .padding(.vertical, 10)
+        .background(T.card, in: Capsule())
     }
 
     private var mineBlock: some View {
@@ -116,14 +176,24 @@ struct MineView: View {
         }
     }
 
+    // MARK: 最近听过（对齐飞牛的横滑卡 + 播放全部）
+
     private var recentBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("最近播放").font(.system(size: 15, weight: .bold)).foregroundColor(T.text)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("最近听过").font(.system(size: 15, weight: .bold)).foregroundColor(T.text)
                 Spacer()
                 if !store.recent.isEmpty {
-                    Button { store.clearRecent() } label: {
-                        Text("清空").font(.system(size: 12)).foregroundColor(T.dim)
+                    NavigationLink(destination: RecentView()) {
+                        Text("全部").font(.system(size: 12)).foregroundColor(T.dim)
+                    }
+                    .buttonStyle(.plain)
+                    Button { Player.shared.play(store.recent, at: 0) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill").font(.system(size: 9))
+                            Text("播放全部").font(.system(size: 12))
+                        }
+                        .foregroundColor(T.accent)
                     }
                     .buttonStyle(.plain)
                 }
@@ -131,48 +201,30 @@ struct MineView: View {
             if store.recent.isEmpty {
                 Hint(text: "放过歌之后这里会有记录")
             } else {
-                let list = Array(store.recent.prefix(8))
-                VStack(spacing: 0) {
-                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                        SongRow(song: s, index: i, songs: list)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        let list = Array(store.recent.prefix(10))
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                            Button { Player.shared.play(list, at: i) } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    KCover(url: s.cover, size: 92, radius: 12)
+                                    Text(s.name)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(T.text)
+                                        .lineLimit(1)
+                                    Text(s.singer)
+                                        .font(.system(size: 10))
+                                        .foregroundColor(T.sub)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: 92, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
-                .padding(10)
-                .kCard(14)
             }
         }
-    }
-
-    private var actionBlock: some View {
-        VStack(spacing: 0) {
-            NavigationLink(destination: DownloadsView()) {
-                row("arrow.down.circle", store.downloads.isEmpty ? "本地音乐" : "本地音乐（\(store.downloads.count)）")
-            }
-            .buttonStyle(.plain)
-            Divider().background(T.line).padding(.leading, 48)
-            NavigationLink(destination: SettingsView()) {
-                row("gearshape", "设置")
-            }
-            .buttonStyle(.plain)
-            Divider().background(T.line).padding(.leading, 48)
-            NavigationLink(destination: AboutView()) {
-                row("info.circle", "关于")
-            }
-            .buttonStyle(.plain)
-        }
-        .kCard(14)
-    }
-
-    private func row(_ icon: String, _ title: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 15)).foregroundColor(T.accent).frame(width: 22)
-            Text(title).font(.system(size: 14)).foregroundColor(T.text)
-            Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(T.sub)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 14)
-        .contentShape(Rectangle())
     }
 
     private func loadMine() {
@@ -180,6 +232,38 @@ struct MineView: View {
             mine = list
             loaded = true
         }
+    }
+}
+
+// MARK: - 我的收藏（本地收藏的歌，按 hash 存）
+
+struct FavoritesView: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var player: Player
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if store.favHashes.isEmpty {
+                    Hint(text: "还没收藏歌。歌曲行的爱心就是收藏")
+                } else {
+                    let list = store.recent.filter { store.favHashes.contains($0.hash) }
+                    if list.isEmpty {
+                        Hint(text: "收藏过 \(store.favHashes.count) 首，但本机只留了最近播放的歌信息\n放过这些歌之后会显示在这里")
+                    } else {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                            SongRow(song: s, index: i, songs: list)
+                            Divider().background(T.line).padding(.leading, 76)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 96)
+        }
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle("我的收藏")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -250,6 +334,18 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                NavigationLink(destination: AboutView()) {
+                    HStack {
+                        Text("关于").font(.system(size: 14)).foregroundColor(T.text)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold)).foregroundColor(T.sub)
+                    }
+                    .padding(14)
+                    .kCard(14)
+                }
+                .buttonStyle(.plain)
             }
             .padding(16)
             .padding(.bottom, 90)
@@ -272,7 +368,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.1").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.2").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

@@ -27,12 +27,13 @@ struct Tile: Identifiable {
     var group: String = ""
 }
 
-/// 首页轮播（/yueku/banner 的 ads）
+/// 首页轮播（/pc/diantai 里能跳专辑的那些，即飞牛首页那排「新专辑」）
 struct BannerItem: Identifiable {
     var id: String
     var title: String
     var image: String
     var link: String
+    var albumId: String = ""
 }
 
 /// 歌单分类：大分类 → 小分类
@@ -592,20 +593,36 @@ final class Api {
         }
     }
 
-    /// 首页轮播（飞牛首页那排大图）
-    func yuekuBanner(_ cb: @escaping ([BannerItem]) -> Void) {
-        get("/yueku/banner") { o in
-            cb(jobjs(oval(o, "data"), "ads").compactMap { a -> BannerItem? in
-                let img = coverURL(sval(a, "img_url", "imgurl", "image"))
-                guard !img.isEmpty else { return nil }
-                return BannerItem(
+    /// 首页轮播：飞牛首页走的是 /pc/diantai，再筛出带 album id 的新专辑横幅
+    func heroBanners(_ cb: @escaping ([BannerItem]) -> Void) {
+        get("/pc/diantai") { o in
+            var out: [(Int, BannerItem)] = []
+            for a in jobjs(oval(o, "data"), "data") {
+                let title = sval(a, "title")
+                let img = sval(a, "code", "img_url")
+                let url = sval(a, "url")
+                guard !title.isEmpty, !img.isEmpty else { continue }
+                let albumId = Api.matchId(url, "album/(?:single|info)/(\\d+)")
+                // 外链广告（直播 / HiFi / 活动页）拿不到可播放内容，直接丢掉
+                guard !albumId.isEmpty else { continue }
+                out.append((ival(a, "sort"), BannerItem(
                     id: sval(a, "id", "title"),
-                    title: sval(a, "title"),
-                    image: img,
-                    link: sval(oval(a, "extra"), "url")
-                )
-            })
+                    title: title,
+                    image: img.hasPrefix("http") ? img : "https:" + img,
+                    link: url,
+                    albumId: albumId
+                )))
+            }
+            cb(out.sorted { $0.0 > $1.0 }.map { $0.1 })
         }
+    }
+
+    private static func matchId(_ s: String, _ pattern: String) -> String {
+        guard !s.isEmpty, let re = try? NSRegularExpression(pattern: pattern) else { return "" }
+        let ns = s as NSString
+        guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1 else { return "" }
+        return ns.substring(with: m.range(at: 1))
     }
 
     /// 歌单分类标签：大分类（场景/主题/语种…）下挂小分类

@@ -29,10 +29,10 @@ struct RootView: View {
                 RankView()
                     .tabItem { Label("排行", systemImage: "chart.bar.fill") }
                     .tag(1)
-                SearchView()
+                SearchView(onTab: { tab = $0 })
                     .tabItem { Label("搜索", systemImage: "magnifyingglass") }
                     .tag(2)
-                MineView(onLogin: { showLogin = true })
+                MineView(onLogin: { showLogin = true }, onTab: { tab = $0 })
                     .tabItem { Label("我的", systemImage: "person.fill") }
                     .tag(3)
             }
