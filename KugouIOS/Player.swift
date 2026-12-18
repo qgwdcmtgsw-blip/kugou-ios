@@ -357,6 +357,13 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
 
+    // 封面图 & 从封面取到的上下配色（用于自动填色）
+    @State private var art: UIImage?
+    @State private var artBlur: UIImage?
+    @State private var artKey: String = ""
+    @State private var tintTop: Color = Color(hex: 0x2A3038)
+    @State private var tintBottom: Color = Color(hex: 0x101216)
+
     /// 屏幕安全区（状态栏高度 / home 指示条高度）
     private var safeInsets: (top: CGFloat, bottom: CGFloat) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -419,63 +426,121 @@ struct PlayerView: View {
         .frame(width: w, height: h)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .onAppear { loadArt() }
+        .onChange(of: player.current?.hash) { _ in loadArt() }
     }
 
-    /// 当前封面（可 resizable，取 1080 大图）
-    @ViewBuilder
-    private var coverImage: some View {
-        if let s = player.current {
-            let big = coverBig(s.cover, size: "1080")
-            if s.cover.hasPrefix("/"), let img = UIImage(contentsOfFile: s.cover) {
-                Image(uiImage: img).resizable()
-            } else if let u = URL(string: big), big.hasPrefix("http") {
-                AsyncImage(url: u, transaction: .init(animation: .easeOut(duration: 0.25))) { phase in
-                    if case .success(let image) = phase {
-                        image.resizable()
-                    } else {
-                        Color(hex: 0x14161C)
-                    }
+    // MARK: 封面加载 / 取色
+
+    /// 载入当前封面，并算出模糊底图与上下配色
+    private func loadArt() {
+        guard let s = player.current else { return }
+        guard s.hash != artKey else { return }
+        artKey = s.hash
+        let big = coverBig(s.cover, size: "1080")
+        if s.cover.hasPrefix("/"), let img = UIImage(contentsOfFile: s.cover) {
+            applyArt(img)
+        } else if let u = URL(string: big), big.hasPrefix("http") {
+            URLSession.shared.dataTask(with: u) { data, _, _ in
+                guard let data = data, let img = UIImage(data: data) else { return }
+                let thumb = Self.tinyThumb(img)
+                let tint = Self.edgeTint(img)
+                DispatchQueue.main.async {
+                    self.art = img
+                    self.artBlur = thumb
+                    self.tintTop = tint.0
+                    self.tintBottom = tint.1
                 }
-            } else {
-                Color(hex: 0x14161C)
-            }
-        } else {
-            Color(hex: 0x14161C)
+            }.resume()
         }
     }
 
-    /// 背景：原图等比完整显示（不放大裁切），四周用同图大半径模糊做毛玻璃补满，最后压暗
+    private func applyArt(_ img: UIImage) {
+        art = img
+        artBlur = Self.tinyThumb(img)
+        let tint = Self.edgeTint(img)
+        tintTop = tint.0
+        tintBottom = tint.1
+    }
+
+    /// 缩到很小再铺满 → 只剩色块，就是酷狗歌词页那种极糊背景
+    private static func tinyThumb(_ img: UIImage) -> UIImage {
+        let size = CGSize(width: 42, height: 92)
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 1
+        fmt.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
+            img.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    /// 取封面顶部 / 底部一行的平均色
+    private static func edgeTint(_ img: UIImage) -> (Color, Color) {
+        let fallback = (Color(hex: 0x2A3038), Color(hex: 0x101216))
+        guard let cg = img.cgImage else { return fallback }
+        var px = [UInt8](repeating: 0, count: 4 * 8)
+        let result: (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8)? = px.withUnsafeMutableBytes { buf -> (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8)? in
+            guard let base = buf.baseAddress,
+                  let ctx = CGContext(data: base, width: 1, height: 8,
+                                      bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 8))
+            // CGContext 原点在左下：offset 0 是图片底部，offset 28 是图片顶部
+            return (buf.load(fromByteOffset: 28, as: UInt8.self),
+                    buf.load(fromByteOffset: 29, as: UInt8.self),
+                    buf.load(fromByteOffset: 30, as: UInt8.self),
+                    buf.load(fromByteOffset: 0, as: UInt8.self),
+                    buf.load(fromByteOffset: 1, as: UInt8.self),
+                    buf.load(fromByteOffset: 2, as: UInt8.self))
+        }
+        guard let r = result else { return fallback }
+        return (Color(red: Double(r.0) / 255, green: Double(r.1) / 255, blue: Double(r.2) / 255),
+                Color(red: Double(r.3) / 255, green: Double(r.4) / 255, blue: Double(r.5) / 255))
+    }
+
+    /// 背景：封面页 = 整张封面按宽度完整贴顶显示 + 上下自动取色填充；
+    /// 其余页 = 同一张封面的极糊色块铺满
     private var backdrop: some View {
-        ZStack {
-            // 氛围层：同图模糊铺满四周，压暗压淡，只提供色系
-            coverImage
-                .scaledToFill()
-                .blur(radius: 60)
-                .opacity(0.85)
-                .overlay(Color.black.opacity(0.32))
+        ZStack(alignment: .top) {
+            // 1) 自动填色：从封面顶部 / 底部取出的颜色做纵向渐变
+            LinearGradient(colors: [tintTop, Self.midTone(tintTop, tintBottom), tintBottom],
+                           startPoint: .top, endPoint: .bottom)
 
-            // 主图层：等比完整呈现，不裁剪；上下边缘极轻羽化，融进毛玻璃里
-            coverImage
-                .scaledToFit()
-                .offset(y: -28)
-                .mask(
-                    LinearGradient(stops: [
-                        .init(color: .white, location: 0),
-                        .init(color: .white, location: 0.94),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                )
+            // 2) 封面页：整图等比显示，不放大、不裁切，贴着顶部
+            if page == 0 {
+                if let ui = art {
+                    Image(uiImage: ui)
+                        .resizable()
+                        .scaledToFit()
+                }
+            } else if let b = artBlur {
+                // 3) 歌词等页：极糊背景
+                Image(uiImage: b)
+                    .resizable()
+                    .scaledToFill()
+            }
 
-            // 上下压暗，保证文字与状态栏可读
+            // 4) 上下压暗，保证状态栏 / 歌词 / 控制区文字可读
             LinearGradient(stops: [
-                .init(color: Color.black.opacity(0.42), location: 0),
-                .init(color: Color.black.opacity(0.06), location: 0.26),
-                .init(color: Color.black.opacity(0.28), location: 0.60),
-                .init(color: Color.black.opacity(0.76), location: 0.86),
-                .init(color: Color.black.opacity(0.92), location: 1)
+                .init(color: Color.black.opacity(0.30), location: 0),
+                .init(color: Color.black.opacity(0.02), location: 0.20),
+                .init(color: Color.black.opacity(0.16), location: 0.52),
+                .init(color: Color.black.opacity(0.66), location: 0.84),
+                .init(color: Color.black.opacity(0.88), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
         .clipped()
+    }
+
+    private static func midTone(_ a: Color, _ b: Color) -> Color {
+        let ui1 = UIColor(a), ui2 = UIColor(b)
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        ui1.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        ui2.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        return Color(red: Double((r1 + r2) / 2), green: Double((g1 + g2) / 2), blue: Double((b1 + b2) / 2))
     }
 
     private var topBar: some View {
