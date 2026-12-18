@@ -168,6 +168,10 @@ func jobjs(_ o: JO?, _ key: String) -> [JO] {
     return a.compactMap { $0 as? JO }
 }
 
+extension Optional where Wrapped == [Any] {
+    func orEmpty() -> [Any] { self ?? [] }
+}
+
 func coverURL(_ raw: String, size: String = "480") -> String {
     if raw.isEmpty { return "" }
     var u = raw.replacingOccurrences(of: "{size}", with: size)
@@ -518,6 +522,78 @@ final class Api {
                 )
             }
             cb(list)
+        }
+    }
+
+    // MARK: - 新歌速递 / 歌手列表 / 分类标签（首页对齐飞牛）
+
+    func newSongs(page: Int = 1, size: Int = 30, _ cb: @escaping ([Song]) -> Void) {
+        get("/newsong/recommend", ["page": "\(page)", "pagesize": "\(size)"]) { o in
+            cb(jobjs(oval(o, "data"), "info").compactMap { it -> Song? in
+                let hash = sval(it, "hash")
+                let name = sval(it, "songname", "filename")
+                let singer = sval(it, "singername")
+                guard !hash.isEmpty, !name.isEmpty else { return nil }
+                return Song(
+                    hash: hash,
+                    name: cleanName(name, singer),
+                    singer: singer,
+                    album: sval(it, "remark"),
+                    duration: secOf(ival(it, "duration", "timelength")),
+                    cover: coverURL(sval(it, "cover", "sizable_cover")),
+                    albumAudioId: sval(it, "album_audio_id", "albumid", "album_id"),
+                    albumId: sval(it, "album_id")
+                )
+            })
+        }
+    }
+
+    /// /singer/list 返回的是「分组」，每组里才是歌手数组
+    func singers(page: Int = 1, size: Int = 30, category: Int = 1,
+                _ cb: @escaping ([Artist]) -> Void) {
+        get("/singer/list", ["singercategory": "\(category)", "page": "\(page)", "pagesize": "\(size)"]) { o in
+            var out: [Artist] = []
+            for grp in jobjs(oval(o, "data"), "info") {
+                for it in jarr(grp, "singer").orEmpty().compactMap({ $0 as? JO }) {
+                    let id = sval(it, "singerid")
+                    let name = sval(it, "singername")
+                    if id.isEmpty || name.isEmpty { continue }
+                    let avatar = sval(it, "imgurl").isEmpty
+                        ? sval(oval(it, "dycover"), "first_frame_image")
+                        : sval(it, "imgurl")
+                    out.append(Artist(
+                        id: id,
+                        name: name,
+                        avatar: coverURL(avatar, size: "240"),
+                        songs: numText(ival(it, "songcount")),
+                        fans: numText(ival(it, "fanscount"))
+                    ))
+                }
+            }
+            cb(out)
+        }
+    }
+
+    /// 歌单分类标签（父 + 子，扁平成一排 chip）
+    func playlistTags(_ cb: @escaping ([TagName]) -> Void) {
+        get("/playlist/tags") { o in
+            var out: [TagName] = []
+            var seen = Set<String>()
+            for p in jobjs(o, "data") {
+                let pid = sval(p, "tag_id"), pn = sval(p, "tag_name")
+                if !pid.isEmpty, !pn.isEmpty, !seen.contains(pid) {
+                    out.append(TagName(id: pid, name: pn))
+                    seen.insert(pid)
+                }
+                for c in jarr(p, "son").orEmpty().compactMap({ $0 as? JO }) {
+                    let cid = sval(c, "tag_id"), cn = sval(c, "tag_name")
+                    if !cid.isEmpty, !cn.isEmpty, !seen.contains(cid) {
+                        out.append(TagName(id: cid, name: cn))
+                        seen.insert(cid)
+                    }
+                }
+            }
+            cb(out)
         }
     }
 

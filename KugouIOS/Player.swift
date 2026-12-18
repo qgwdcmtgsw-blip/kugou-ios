@@ -73,7 +73,7 @@ final class Player: ObservableObject {
 
     func play(_ songs: [Song], at: Int = 0) {
         guard !songs.isEmpty, at < songs.count else { return }
-        queue = songs
+        queue = songs.map { Store.normalized($0) }
         index = at
         load()
     }
@@ -87,13 +87,19 @@ final class Player: ObservableObject {
         currentTime = 0
         duration = max(song.duration, 0)
         lyric = []
-        Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { [weak self] text in
-            guard let self = self, self.current?.hash == song.hash else { return }
-            self.lyric = parseLrc(text)
+        // 已下载的歌优先读沙盒里缓存的歌词，飞行模式也有词
+        if let local = DL.localLyric(song.hash) {
+            lyric = parseLrc(local)
+        } else {
+            Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { [weak self] text in
+                guard let self = self, self.current?.hash == song.hash else { return }
+                self.lyric = parseLrc(text)
+            }
         }
-        if let f = song.localFile, !f.isEmpty, FileManager.default.fileExists(atPath: f) {
+        let filePath = song.localFile ?? DL.path(hash: song.hash)
+        if FileManager.default.fileExists(atPath: filePath) {
             loading = false
-            startFile(URL(fileURLWithPath: f))
+            startFile(URL(fileURLWithPath: filePath))
             return
         }
         Api.shared.songUrl(hash: song.hash) { [weak self] url in
@@ -221,7 +227,13 @@ final class Player: ObservableObject {
             MPMediaItemPropertyArtist: s.singer,
             MPMediaItemPropertyPlaybackDuration: Double(duration),
         ]
-        if let u = URL(string: s.cover), let data = try? Data(contentsOf: u), let img = UIImage(data: data) {
+        var img: UIImage?
+        if s.cover.hasPrefix("/") {
+            img = UIImage(contentsOfFile: s.cover)
+        } else if let u = URL(string: s.cover), let data = try? Data(contentsOf: u) {
+            img = UIImage(data: data)
+        }
+        if let img = img {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

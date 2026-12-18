@@ -21,6 +21,30 @@ final class DL: ObservableObject {
         folder().appendingPathComponent(hash + ".mp3").path
     }
 
+    /// 下载时顺手缓存的封面（离线也要能显示）
+    static func coverPath(hash: String) -> String {
+        folder().appendingPathComponent(hash + ".jpg").path
+    }
+
+    /// 下载时顺手缓存的 LRC 歌词
+    static func lyricPath(hash: String) -> String {
+        folder().appendingPathComponent(hash + ".lrc").path
+    }
+
+    /// 读本地缓存的歌词，没有返回 nil
+    static func localLyric(_ hash: String) -> String? {
+        let p = lyricPath(hash: hash)
+        guard FileManager.default.fileExists(atPath: p) else { return nil }
+        let t = (try? String(contentsOfFile: p, encoding: .utf8)) ?? ""
+        return t.isEmpty ? nil : t
+    }
+
+    /// 磁盘上的本地封面路径，没有返回 nil
+    static func localCover(_ hash: String) -> String? {
+        let p = coverPath(hash: hash)
+        return FileManager.default.fileExists(atPath: p) ? p : nil
+    }
+
     func isDownloaded(_ hash: String) -> Bool {
         FileManager.default.fileExists(atPath: DL.path(hash: hash))
     }
@@ -44,8 +68,25 @@ final class DL: ObservableObject {
                 let dest = URL(fileURLWithPath: DL.path(hash: song.hash))
                 try? FileManager.default.removeItem(at: dest)
                 try? FileManager.default.moveItem(at: tmp, to: dest)
+
+                // 离线也得有封面和歌词：下载时把封面图、LRC 一起落盘
+                var cover = song.cover
+                if song.cover.hasPrefix("http"), let cu = URL(string: song.cover),
+                   let data = try? Data(contentsOf: cu) {
+                    let cp = DL.coverPath(hash: song.hash)
+                    if (try? data.write(to: URL(fileURLWithPath: cp))) != nil {
+                        cover = cp
+                    }
+                }
+                Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { text in
+                    if !text.isEmpty {
+                        try? text.write(toFile: DL.lyricPath(hash: song.hash), atomically: true, encoding: .utf8)
+                    }
+                }
+
                 var s = song
                 s.localFile = dest.path
+                s.cover = cover
                 DispatchQueue.main.async {
                     Store.shared.addDownload(s)
                     self.finish(song.hash)

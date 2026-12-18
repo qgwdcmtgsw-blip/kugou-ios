@@ -1,119 +1,239 @@
 import SwiftUI
 
+/// 首页（对齐飞牛「乐库」）：搜索入口 + 三个快捷 + 九宫格 + 新歌速递 + 每日推荐 + 推荐歌单
 struct HomeView: View {
+    /// 点「排行榜」「搜索」时切到对应 Tab
+    var onTab: (Int) -> Void = { _ in }
+
     @EnvironmentObject var player: Player
+    @EnvironmentObject var store: Store
+
     @State private var tiles: [Tile] = []
     @State private var daily: [Song] = []
+    @State private var news: [Song] = []
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
 
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let cols3 = [GridItem(.flexible(), spacing: 10),
+                         GridItem(.flexible(), spacing: 10),
+                         GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(spacing: 14) {
-                    NavigationLink(destination: RadioView()) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "dot.radiowaves.left.and.right")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundColor(.white)
-                                .frame(width: 42, height: 42)
-                                .background(T.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("私人电台").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
-                                Text("按你的口味连着放，不喜欢就换").font(.system(size: 11)).foregroundColor(T.dim)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(T.sub)
-                        }
-                        .padding(12)
-                        .kCard(14)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-
-                    if !daily.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text("每日推荐").font(.system(size: 16, weight: .bold)).foregroundColor(T.text)
-                                Spacer()
-                                NavigationLink(destination: DailyView()) {
-                                    Text("全部").font(.system(size: 12)).foregroundColor(T.dim)
-                                }
-                                .buttonStyle(.plain)
-                                Button { player.play(daily, at: 0) } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "play.fill").font(.system(size: 10))
-                                        Text("播放全部").font(.system(size: 12))
-                                    }
-                                    .foregroundColor(T.accent)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            ForEach(Array(daily.prefix(5).enumerated()), id: \.element.id) { i, s in
-                                SongRow(song: s, index: i, songs: daily)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 6)
-                    }
-
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("推荐歌单").font(.system(size: 18, weight: .bold)).foregroundColor(T.text)
-                        Spacer()
-                        Text("来自酷狗精选").font(.system(size: 11)).foregroundColor(T.sub)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-
-                    LazyVGrid(columns: cols, spacing: 18) {
-                        ForEach(tiles) { t in
-                            NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
-                                TileCard(tile: t)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-
-                    if tiles.isEmpty {
-                        Hint(text: loading ? "加载中…" : "没拉到歌单，下拉重试")
-                    } else if !end {
-                        Button {
-                            page += 1
-                            load()
-                        } label: {
-                            Text(loading ? "加载中…" : "加载更多")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(T.accent)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                        }
-                    }
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    quickRow
+                    entryGrid
+                    if !news.isEmpty { newsSection }
+                    if !daily.isEmpty { dailySection }
+                    playlistSection
                 }
-                .padding(.bottom, 90)
+                .padding(.top, 8)
+                .padding(.bottom, 100)
             }
             .background(T.bg.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("推荐").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
-                }
-            }
-            .onAppear {
-                if tiles.isEmpty { load() }
-                if daily.isEmpty { Api.shared.everyday { daily = $0 } }
-            }
+            .navigationBarHidden(true)
+            .onAppear { loadAll() }
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
 
-    private func load() {
+    // MARK: 顶部
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("乐库")
+                .font(.system(size: 26, weight: .heavy))
+                .foregroundColor(T.text)
+            Spacer(minLength: 0)
+            Button { onTab(2) } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(T.dim)
+                    .frame(width: 38, height: 38)
+                    .background(T.fill, in: Circle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: 三个快捷
+
+    private var quickRow: some View {
+        HStack(spacing: 10) {
+            NavigationLink(destination: DailyView()) {
+                QuickEntry(icon: "wand.and.stars", title: "每日推荐",
+                           sub: daily.isEmpty ? "登录后每天更新" : "\(daily.count) 首")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: RadioView()) {
+                QuickEntry(icon: "dot.radiowaves.left.and.right", title: "私人 FM",
+                           sub: "按口味连着放")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: RecentView()) {
+                QuickEntry(icon: "clock.arrow.circlepath", title: "播放历史",
+                           sub: store.recent.isEmpty ? "还没有记录" : "\(store.recent.count) 首")
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: 九宫格
+
+    private var entryGrid: some View {
+        LazyVGrid(columns: cols3, spacing: 10) {
+            NavigationLink(destination: TagView()) {
+                GridEntry(icon: "square.grid.2x2", title: "分类")
+            }
+            .buttonStyle(.plain)
+
+            Button { onTab(1) } label: {
+                GridEntry(icon: "chart.bar.fill", title: "排行榜")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: SingerListView()) {
+                GridEntry(icon: "person.2.fill", title: "歌手")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: AllPlaylistsView()) {
+                GridEntry(icon: "music.note.list", title: "歌单")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: NewSongsView()) {
+                GridEntry(icon: "sparkles", title: "新歌")
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: DownloadsView()) {
+                GridEntry(icon: "arrow.down.circle.fill",
+                          title: store.downloads.isEmpty ? "本地音乐" : "本地 \(store.downloads.count)")
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: 新歌速递
+
+    private var newsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHead(title: "新歌速递") {
+                NavigationLink(destination: NewSongsView()) {
+                    Text("更多").font(.system(size: 12)).foregroundColor(T.dim)
+                }
+                .buttonStyle(.plain)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(news.prefix(8).enumerated()), id: \.element.id) { i, s in
+                        Button { player.play(news, at: i) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                KCover(url: s.cover, size: 118, radius: 12)
+                                Text(s.name)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(T.text)
+                                    .lineLimit(1)
+                                Text(s.singer)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(T.sub)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 118, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    // MARK: 每日推荐
+
+    private var dailySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHead(title: "每日推荐") {
+                HStack(spacing: 12) {
+                    NavigationLink(destination: DailyView()) {
+                        Text("全部").font(.system(size: 12)).foregroundColor(T.dim)
+                    }
+                    .buttonStyle(.plain)
+                    Button { player.play(daily, at: 0) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill").font(.system(size: 10))
+                            Text("播放全部").font(.system(size: 12))
+                        }
+                        .foregroundColor(T.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            ForEach(Array(daily.prefix(5).enumerated()), id: \.element.id) { i, s in
+                SongRow(song: s, index: i, songs: daily)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: 推荐歌单
+
+    private var playlistSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHead(title: "推荐歌单") {
+                Text("曲库精选").font(.system(size: 11)).foregroundColor(T.sub)
+            }
+
+            LazyVGrid(columns: cols, spacing: 18) {
+                ForEach(tiles) { t in
+                    NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
+                        TileCard(tile: t)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if tiles.isEmpty {
+                Hint(text: loading ? "加载中…" : "没拉到歌单，下拉重试")
+            } else if !end {
+                Button {
+                    page += 1
+                    loadPlaylists()
+                } label: {
+                    Text(loading ? "加载中…" : "加载更多")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(T.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: 数据
+
+    private func loadAll() {
+        if tiles.isEmpty { loadPlaylists() }
+        if daily.isEmpty {
+            Api.shared.everyday { daily = $0 }
+        }
+        if news.isEmpty {
+            Api.shared.newSongs(page: 1, size: 20) { news = $0 }
+        }
+    }
+
+    private func loadPlaylists() {
         guard !loading else { return }
         loading = true
         Api.shared.playlists(page: page) { list in
@@ -128,6 +248,68 @@ struct HomeView: View {
     }
 }
 
+// MARK: - 首页小部件
+
+struct SectionHead<Accessory: View>: View {
+    let title: String
+    @ViewBuilder var accessory: () -> Accessory
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(T.text)
+            Spacer(minLength: 0)
+            accessory()
+        }
+    }
+}
+
+struct QuickEntry: View {
+    let icon: String
+    let title: String
+    let sub: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(T.accent)
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(T.text)
+                .lineLimit(1)
+            Text(sub)
+                .font(.system(size: 10))
+                .foregroundColor(T.sub)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 11)
+        .kCard(14)
+    }
+}
+
+struct GridEntry: View {
+    let icon: String
+    let title: String
+
+    var body: some View {
+        VStack(spacing: 7) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(T.accent)
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(T.text)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 13)
+        .kCard(14)
+    }
+}
 
 // MARK: - 每日推荐完整列表
 

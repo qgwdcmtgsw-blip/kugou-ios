@@ -62,7 +62,10 @@ struct KCover: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Group {
-            if let u = URL(string: url), !url.isEmpty {
+            if url.hasPrefix("/"), let img = UIImage(contentsOfFile: url) {
+                // 离线模式下用下载时缓存的本地封面
+                Image(uiImage: img).resizable().scaledToFill()
+            } else if let u = URL(string: url), !url.isEmpty, url.hasPrefix("http") {
                 AsyncImage(url: u, transaction: .init(animation: .easeOut(duration: 0.15))) { phase in
                     switch phase {
                     case .success(let image):

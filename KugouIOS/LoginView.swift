@@ -15,7 +15,7 @@ struct LoginView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("登录酷狗账号").font(.system(size: 22, weight: .bold)).foregroundColor(T.text)
+                        Text("登录青岑音乐").font(.system(size: 22, weight: .bold)).foregroundColor(T.text)
                         Text("填 token 和 userid 就行，登录态只存本机，不同步任何数据到服务器。")
                             .font(.system(size: 12)).foregroundColor(T.dim)
                     }

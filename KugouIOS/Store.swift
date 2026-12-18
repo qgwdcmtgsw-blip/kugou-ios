@@ -52,11 +52,20 @@ final class Store: ObservableObject {
         favHashes = d.stringArray(forKey: "favHashes") ?? []
         searchHistory = d.stringArray(forKey: "searchHistory") ?? []
         recent = Store.decodeSongs(d.string(forKey: "recentSongs") ?? "")
-        downloads = Store.decodeSongs(d.string(forKey: "downloadSongs") ?? "")
-            .filter { s in
-                guard let f = s.localFile else { return false }
-                return FileManager.default.fileExists(atPath: f)
-            }
+        // 沙盒路径每次安装都会变，启动时按 hash 重新算；文件不在了就当没下过
+        downloads = Store.decodeSongs(d.string(forKey: "downloadSongs") ?? "").compactMap { s -> Song? in
+            guard FileManager.default.fileExists(atPath: DL.path(hash: s.hash)) else { return nil }
+            return Store.normalized(s)
+        }
+    }
+
+    /// 已下载的歌：把播放路径和封面换成沙盒里的本地副本（离线可用）
+    static func normalized(_ s: Song) -> Song {
+        guard FileManager.default.fileExists(atPath: DL.path(hash: s.hash)) else { return s }
+        var x = s
+        x.localFile = DL.path(hash: s.hash)
+        if let c = DL.localCover(s.hash) { x.cover = c }
+        return x
     }
 
     private static func encodeSongs(_ list: [Song]) -> String {
@@ -72,8 +81,9 @@ final class Store: ObservableObject {
 
     /// 播放时记一笔，最多留 50 首
     func addRecent(_ s: Song) {
-        var list = recent.filter { $0.hash != s.hash }
-        list.insert(s, at: 0)
+        let item = Store.normalized(s)
+        var list = recent.filter { $0.hash != item.hash }
+        list.insert(item, at: 0)
         recent = Array(list.prefix(50))
     }
 
@@ -81,14 +91,14 @@ final class Store: ObservableObject {
 
     func addDownload(_ s: Song) {
         var list = downloads.filter { $0.hash != s.hash }
-        list.insert(s, at: 0)
+        list.insert(Store.normalized(s), at: 0)
         downloads = list
     }
 
     func removeDownload(_ hash: String) {
-        if let f = downloads.first(where: { $0.hash == hash })?.localFile {
-            try? FileManager.default.removeItem(atPath: f)
-        }
+        try? FileManager.default.removeItem(atPath: DL.path(hash: hash))
+        try? FileManager.default.removeItem(atPath: DL.coverPath(hash: hash))
+        try? FileManager.default.removeItem(atPath: DL.lyricPath(hash: hash))
         downloads = downloads.filter { $0.hash != hash }
     }
 

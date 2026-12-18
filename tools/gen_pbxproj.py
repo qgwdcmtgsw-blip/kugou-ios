@@ -20,11 +20,16 @@ def oid(name: str) -> str:
 def main():
     swift = sorted(f for f in os.listdir(SRC) if f.endswith(".swift"))
     files = [("swift", f) for f in swift] + [("plist", "Info.plist")]
+    # 资源：App 图标资源目录（有才加，没有就跳过）
+    if os.path.isdir(os.path.join(SRC, "Assets.xcassets")):
+        files.append(("assets", "Assets.xcassets"))
 
-    build_files, file_refs, group_children, source_entries = [], [], [], []
+    build_files, file_refs, group_children, source_entries, res_entries = [], [], [], [], []
     for kind, name in files:
         ref = oid("ref:" + name)
-        ftype = "sourcecode.swift" if kind == "swift" else "text.plist.xml"
+        ftype = {"swift": "sourcecode.swift",
+                 "plist": "text.plist.xml",
+                 "assets": "folder.assetcatalog"}[kind]
         file_refs.append(
             f"\t\t{ref} /* {name} */ = {{isa = PBXFileReference; lastKnownFileType = {ftype}; path = {name}; sourceTree = \"<group>\"; }};"
         )
@@ -35,6 +40,12 @@ def main():
                 f"\t\t{bf} /* {name} in Sources */ = {{isa = PBXBuildFile; fileRef = {ref} /* {name} */; }};"
             )
             source_entries.append(f"\t\t\t\t{bf} /* {name} in Sources */,")
+        elif kind == "assets":
+            bf = oid("build:" + name)
+            build_files.append(
+                f"\t\t{bf} /* {name} in Resources */ = {{isa = PBXBuildFile; fileRef = {ref} /* {name} */; }};"
+            )
+            res_entries.append(f"\t\t\t\t{bf} /* {name} in Resources */,")
 
     app_ref = oid("product:app")
     main_group = oid("group:main")
@@ -66,15 +77,16 @@ def main():
 \t\t\t\tENABLE_USER_SCRIPT_SANDBOXING = NO;"""
 
     target_settings_common = f"""
+\t\t\t\tASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 \t\t\t\tCODE_SIGN_STYLE = Automatic;
-\t\t\t\tCURRENT_PROJECT_VERSION = 4;
+\t\t\t\tCURRENT_PROJECT_VERSION = 5;
 \t\t\t\tGENERATE_INFOPLIST_FILE = NO;
 \t\t\t\tINFOPLIST_FILE = {TARGET}/Info.plist;
 \t\t\t\tLD_RUNPATH_SEARCH_PATHS = (
 \t\t\t\t\t"$(inherited)",
 \t\t\t\t\t"@executable_path/Frameworks",
 \t\t\t\t);
-\t\t\t\tMARKETING_VERSION = 0.3.0;
+\t\t\t\tMARKETING_VERSION = 0.4.0;
 \t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = {BUNDLE_ID};
 \t\t\t\tPRODUCT_NAME = "$(TARGET_NAME)";
 \t\t\t\tSWIFT_EMIT_LOC_STRINGS = NO;
@@ -190,6 +202,7 @@ def main():
 \t\t\tisa = PBXResourcesBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
 \t\t\tfiles = (
+{chr(10).join(res_entries)}
 \t\t\t);
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t}};

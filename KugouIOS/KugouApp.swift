@@ -23,7 +23,7 @@ struct RootView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $tab) {
-                HomeView()
+                HomeView(onTab: { tab = $0 })
                     .tabItem { Label("推荐", systemImage: "square.grid.2x2.fill") }
                     .tag(0)
                 RankView()

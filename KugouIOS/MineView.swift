@@ -254,10 +254,10 @@ struct AboutView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("酷狗 iOS 客户端").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
-                Text("自用的第三方客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
+                Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
+                Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.3.0").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.0").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
