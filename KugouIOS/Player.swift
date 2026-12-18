@@ -357,8 +357,25 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page = 0
 
+    /// 屏幕安全区（状态栏高度 / home 指示条高度）
+    private var safeInsets: (top: CGFloat, bottom: CGFloat) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let win = scene?.windows.first { $0.isKeyWindow }
+        let ins = win?.safeAreaInsets ?? UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0)
+        return (ins.top, ins.bottom)
+    }
+
     var body: some View {
-        ZStack {
+        let w = UIScreen.main.bounds.width
+        let h = UIScreen.main.bounds.height
+        let ti = safeInsets.top
+        let bi = safeInsets.bottom
+
+        ZStack(alignment: .top) {
+            // 背景铺满整屏（含状态栏与底部），单独成层，不参与内容布局
+            backdrop
+                .frame(width: w, height: h)
+
             VStack(spacing: 0) {
                 topBar
                 TabView(selection: $page) {
@@ -370,34 +387,37 @@ struct PlayerView: View {
                 .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
                 PlayerBottomBar(page: $page)
             }
-            // 背景挂在 background 上，不参与布局，顶栏才不会被顶到状态栏里
-            .background(backdrop)
+            .padding(.top, ti)
+            .padding(.bottom, bi)
+            .frame(width: w, height: h, alignment: .top)
 
             if player.showQueue {
                 ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.45).ignoresSafeArea()
+                    Color.black.opacity(0.45)
                         .onTapGesture { player.showQueue = false }
                     QueuePanel(onClose: { player.showQueue = false })
-                        .frame(height: UIScreen.main.bounds.height * 0.62)
+                        .frame(height: h * 0.62)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .padding(.horizontal, 10)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, bi + 8)
                 }
             }
 
             if player.showComments {
                 ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.45).ignoresSafeArea()
+                    Color.black.opacity(0.45)
                         .onTapGesture { player.showComments = false }
                     CommentsView(target: .music(player.current?.albumAudioId ?? ""),
                                  onClose: { player.showComments = false })
-                        .frame(height: UIScreen.main.bounds.height * 0.64)
+                        .frame(height: h * 0.64)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .padding(.horizontal, 10)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, bi + 8)
                 }
             }
         }
+        .frame(width: w, height: h)
+        .ignoresSafeArea()
         .preferredColorScheme(.dark)
     }
 
@@ -424,37 +444,37 @@ struct PlayerView: View {
         }
     }
 
-    /// 整页背景：中间放完整不裁切的封面（上下羽化），四周用同图模糊补满，再压暗
+    /// 背景：原图等比完整显示（不放大裁切），四周用同图大半径模糊做毛玻璃补满，最后压暗
     private var backdrop: some View {
         ZStack {
+            // 氛围层：同图模糊铺满四周，压暗压淡，只提供色系
             coverImage
                 .scaledToFill()
-                .blur(radius: 30)
-                .opacity(0.95)
+                .blur(radius: 60)
+                .opacity(0.85)
+                .overlay(Color.black.opacity(0.32))
 
-            GeometryReader { geo in
-                coverImage
-                    .scaledToFit()
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .mask(
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.12),
-                            .init(color: .white, location: 0.88),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    )
-            }
+            // 主图层：等比完整呈现，不裁剪；上下边缘极轻羽化，融进毛玻璃里
+            coverImage
+                .scaledToFit()
+                .offset(y: -28)
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .white, location: 0),
+                        .init(color: .white, location: 0.94),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                )
 
+            // 上下压暗，保证文字与状态栏可读
             LinearGradient(stops: [
                 .init(color: Color.black.opacity(0.42), location: 0),
-                .init(color: Color.black.opacity(0.10), location: 0.30),
-                .init(color: Color.black.opacity(0.34), location: 0.62),
-                .init(color: Color.black.opacity(0.80), location: 0.86),
+                .init(color: Color.black.opacity(0.06), location: 0.26),
+                .init(color: Color.black.opacity(0.28), location: 0.60),
+                .init(color: Color.black.opacity(0.76), location: 0.86),
                 .init(color: Color.black.opacity(0.92), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
-        .ignoresSafeArea()
         .clipped()
     }
 
