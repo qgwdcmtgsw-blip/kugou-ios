@@ -359,7 +359,7 @@ struct PlayerView: View {
 
     // 封面图 & 从封面取到的上下配色（用于自动填色）
     @State private var art: UIImage?
-    @State private var artBlur: UIImage?
+    @State private var artSmall: UIImage?
     @State private var artKey: String = ""
     @State private var tintTop: Color = Color(hex: 0x2A3038)
     @State private var tintBottom: Color = Color(hex: 0x101216)
@@ -443,11 +443,11 @@ struct PlayerView: View {
         } else if let u = URL(string: big), big.hasPrefix("http") {
             URLSession.shared.dataTask(with: u) { data, _, _ in
                 guard let data = data, let img = UIImage(data: data) else { return }
-                let thumb = Self.tinyThumb(img)
+                let small = Self.smallArt(img)
                 let tint = Self.edgeTint(img)
                 DispatchQueue.main.async {
                     self.art = img
-                    self.artBlur = thumb
+                    self.artSmall = small
                     self.tintTop = tint.0
                     self.tintBottom = tint.1
                 }
@@ -457,15 +457,15 @@ struct PlayerView: View {
 
     private func applyArt(_ img: UIImage) {
         art = img
-        artBlur = Self.tinyThumb(img)
+        artSmall = Self.smallArt(img)
         let tint = Self.edgeTint(img)
         tintTop = tint.0
         tintBottom = tint.1
     }
 
-    /// 缩到很小再铺满 → 只剩色块，就是酷狗歌词页那种极糊背景
-    private static func tinyThumb(_ img: UIImage) -> UIImage {
-        let size = CGSize(width: 42, height: 92)
+    /// 压成 20×44 的小图：只保留原图纵向的色彩分布，铺开后绝认不出画面内容
+    private static func smallArt(_ img: UIImage) -> UIImage {
+        let size = CGSize(width: 20, height: 44)
         let fmt = UIGraphicsImageRendererFormat.default()
         fmt.scale = 1
         fmt.opaque = true
@@ -500,31 +500,43 @@ struct PlayerView: View {
                 Color(red: Double(r.3) / 255, green: Double(r.4) / 255, blue: Double(r.5) / 255))
     }
 
-    /// 背景：封面页 = 整张封面按宽度完整贴顶显示 + 上下自动取色填充；
-    /// 其余页 = 同一张封面的极糊色块铺满
+    /// 背景：封面按宽度完整显示并整体下移，上下用同一张图的极糊色块延伸、羽化融入；
+    /// 歌词页只留这层糊色，画面内容完全认不出
     private var backdrop: some View {
         ZStack(alignment: .top) {
-            // 1) 自动填色：从封面顶部 / 底部取出的颜色做纵向渐变
+            // 1) 自动填色：从封面顶部 / 底部取出的颜色做纵向渐变，兜底用
             LinearGradient(colors: [tintTop, Self.midTone(tintTop, tintBottom), tintBottom],
                            startPoint: .top, endPoint: .bottom)
 
-            // 2) 封面页：整图等比显示，不放大、不裁切，贴着顶部
-            if page == 0 {
-                if let ui = art {
-                    Image(uiImage: ui)
-                        .resizable()
-                        .scaledToFit()
-                }
-            } else if let b = artBlur {
-                // 3) 歌词等页：极糊背景
-                Image(uiImage: b)
+            // 2) 延展层：20×44 的小图铺满 + 模糊，只保留原图纵向色彩分布，看不到画面内容
+            if let small = artSmall {
+                Image(uiImage: small)
                     .resizable()
                     .scaledToFill()
+                    .blur(radius: page == 0 ? 36 : 24)
+                    .opacity(page == 0 ? 0.95 : 1)
+                    .overlay(Color.black.opacity(page == 0 ? 0.08 : 0.16))
+            }
+
+            // 3) 封面页：主图等比完整显示、下移 44pt、上下羽化融进延展层
+            if page == 0, let ui = art {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFit()
+                    .mask(
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white, location: 0.07),
+                            .init(color: .white, location: 0.90),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    )
+                    .padding(.top, 44)
             }
 
             // 4) 上下压暗，保证状态栏 / 歌词 / 控制区文字可读
             LinearGradient(stops: [
-                .init(color: Color.black.opacity(0.30), location: 0),
+                .init(color: Color.black.opacity(0.26), location: 0),
                 .init(color: Color.black.opacity(0.02), location: 0.20),
                 .init(color: Color.black.opacity(0.16), location: 0.52),
                 .init(color: Color.black.opacity(0.66), location: 0.84),
