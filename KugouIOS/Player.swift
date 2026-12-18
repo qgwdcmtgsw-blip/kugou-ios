@@ -440,7 +440,6 @@ struct PlayerView: View {
                 TabView(selection: $page) {
                     PlayerCoverPage(page: $page).tag(0)
                     PlayerLyricPage().tag(1)
-                    relatedPage(w: w).tag(2)
                 }
                 .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
                 PlayerBottomBar(page: $page)
@@ -487,14 +486,11 @@ struct PlayerView: View {
         .frame(width: w, height: h)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $player.showRelated) {
+            PlayerRelatedView(art: art)
+        }
         .onAppear { loadArt() }
         .onChange(of: player.current?.hash) { _ in loadArt() }
-    }
-
-    /// 第三屏：歌曲相关。独立成一整屏，跟着翻页从右往左滑出来
-    private func relatedPage(w: CGFloat) -> some View {
-        PlayerRelatedView(art: art)
-            .frame(width: w)
     }
 
     /// 播放页本身永远是深色（封面打底），但队列浮层要跟 App 主题走
@@ -643,7 +639,7 @@ struct PlayerView: View {
     private var topBar: some View {
         ZStack {
             HStack(spacing: 6) {
-                ForEach(0..<3, id: \.self) { i in
+                ForEach(0..<2, id: \.self) { i in
                     Circle()
                         .fill(page == i ? Color.white : Color.white.opacity(0.40))
                         .frame(width: page == i ? 7 : 5, height: page == i ? 7 : 5)
@@ -679,9 +675,7 @@ struct PlayerView: View {
 
                     Menu {
                         if let s = player.current {
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) { page = 2 }
-                            } label: {
+                            Button { player.showRelated = true } label: {
                                 Label("歌曲相关", systemImage: "info.circle")
                             }
                             Button { DL.shared.download(s) } label: {
@@ -773,9 +767,7 @@ struct PlayerBottomBar: View {
                     Button { UIPasteboard.general.string = "\(s.name) - \(s.singer)" } label: {
                         Label("复制歌名", systemImage: "doc.on.doc")
                     }
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { page = 2 }
-                    } label: {
+                    Button { player.showRelated = true } label: {
                         Label("歌曲相关", systemImage: "info.circle")
                     }
                 }
@@ -989,7 +981,7 @@ struct PlayerCoverPage: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 14)
                 .contentShape(Rectangle())
-                .onTapGesture { page = 2 }
+                .onTapGesture { player.showRelated = true }
             }
         }
     }
@@ -1279,11 +1271,12 @@ struct LyricSettingsPanel: View {
     }
 }
 
-// MARK: - 第三屏：歌曲相关
+// MARK: - 歌曲相关（独立全屏页，与 0.4.22 一致）
 
 struct PlayerRelatedView: View {
     @ObservedObject var player = Player.shared
     @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
     /// 播放页算好的封面，拿来当这页的模糊底
     var art: UIImage?
 
@@ -1296,17 +1289,25 @@ struct PlayerRelatedView: View {
     @State private var loadedHash = ""
     @State private var introOpen = false
 
+    private var insets: (top: CGFloat, bottom: CGFloat) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let win = scene?.windows.first { $0.isKeyWindow }
+        let ins = win?.safeAreaInsets ?? UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0)
+        return (ins.top, ins.bottom)
+    }
+
     var body: some View {
-        ZStack {
+        let w = UIScreen.main.bounds.width
+        let h = UIScreen.main.bounds.height
+        let ti = insets.top
+        let bi = insets.bottom
+
+        ZStack(alignment: .top) {
             background
+                .frame(width: w, height: h)
 
             VStack(spacing: 0) {
-                Text("歌曲相关")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 6)
-                    .padding(.bottom, 10)
+                topBar
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 12) {
@@ -1329,14 +1330,17 @@ struct PlayerRelatedView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.top, 4)
-                    .padding(.bottom, 26)
+                    .padding(.top, 6)
+                    .padding(.bottom, bi + 20)
                 }
             }
+            .padding(.top, ti)
+            .frame(width: w, height: h, alignment: .top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: w, height: h)
+        .ignoresSafeArea()
         .background(Color(hex: 0x0C0E12))
-        .clipped()
+        .preferredColorScheme(.dark)
         .fullScreenCover(item: $mvTarget) { mv in
             MvView(mv: mv)
         }
@@ -1360,6 +1364,28 @@ struct PlayerRelatedView: View {
             }
         }
         .clipped()
+    }
+
+    private var topBar: some View {
+        ZStack {
+            Text("歌曲相关")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.white)
+
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
     }
 
     /// 相似歌曲要剔掉已经在「更多版本」里的同名版本
