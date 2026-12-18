@@ -350,7 +350,7 @@ struct MiniBar: View {
     }
 }
 
-// MARK: - 播放页（四屏左右滑动：封面 / 歌词 / 更多 / 数据）
+// MARK: - 播放页（封面大图打底，四屏左右滑动：封面 / 歌词 / 更多 / 数据）
 
 struct PlayerView: View {
     @ObservedObject var player = Player.shared
@@ -358,24 +358,24 @@ struct PlayerView: View {
     @State private var page = 0
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            T.bg.ignoresSafeArea()
+        ZStack {
+            backdrop
 
             VStack(spacing: 0) {
                 topBar
                 TabView(selection: $page) {
                     PlayerCoverPage().tag(0)
                     PlayerLyricPage().tag(1)
-                    PlayerMemoryPage().tag(2)
-                    PlayerDataPage().tag(3)
+                    panel(PlayerMemoryPage()).tag(2)
+                    panel(PlayerDataPage()).tag(3)
                 }
                 .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-                bottomBar
+                PlayerBottomBar(page: $page)
             }
 
             if player.showQueue {
                 ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.3).ignoresSafeArea()
+                    Color.black.opacity(0.45).ignoresSafeArea()
                         .onTapGesture { player.showQueue = false }
                     QueuePanel(onClose: { player.showQueue = false })
                         .frame(height: UIScreen.main.bounds.height * 0.62)
@@ -387,7 +387,7 @@ struct PlayerView: View {
 
             if player.showComments {
                 ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.3).ignoresSafeArea()
+                    Color.black.opacity(0.45).ignoresSafeArea()
                         .onTapGesture { player.showComments = false }
                     CommentsView(target: .music(player.current?.albumAudioId ?? ""),
                                  onClose: { player.showComments = false })
@@ -398,159 +398,519 @@ struct PlayerView: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
+    }
+
+    /// 整页背景：封面原图铺满 + 上下一层层压暗（酷狗那种"图即背景"）
+    private var backdrop: some View {
+        ZStack {
+            Group {
+                if let s = player.current {
+                    let big = Api.shared.coverBig(s.cover, size: "1080")
+                    if s.cover.hasPrefix("/"), let img = UIImage(contentsOfFile: s.cover) {
+                        Image(uiImage: img).resizable().scaledToFill()
+                    } else if let u = URL(string: big), big.hasPrefix("http") {
+                        AsyncImage(url: u, transaction: .init(animation: .easeOut(duration: 0.25))) { phase in
+                            if case .success(let image) = phase {
+                                image.resizable().scaledToFill()
+                            } else {
+                                Color(hex: 0x14161C)
+                            }
+                        }
+                    } else {
+                        Color(hex: 0x14161C)
+                    }
+                } else {
+                    Color(hex: 0x14161C)
+                }
+            }
+            .frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
+            .clipped()
+
+            LinearGradient(stops: [
+                .init(color: Color.black.opacity(0.45), location: 0),
+                .init(color: Color.black.opacity(0.26), location: 0.38),
+                .init(color: Color.black.opacity(0.68), location: 0.78),
+                .init(color: Color.black.opacity(0.90), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
     }
 
     private var topBar: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(T.text)
-                    .frame(width: 42, height: 42)
-            }
-            .buttonStyle(.plain)
-            Spacer()
+        ZStack {
             HStack(spacing: 6) {
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
-                        .fill(page == i ? T.accent : T.sub.opacity(0.35))
-                        .frame(width: page == i ? 6 : 5, height: page == i ? 6 : 5)
+                        .fill(page == i ? Color.white : Color.white.opacity(0.40))
+                        .frame(width: page == i ? 7 : 5, height: page == i ? 7 : 5)
                 }
             }
-            Spacer()
-            Color.clear.frame(width: 42, height: 42)
+
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                HStack(spacing: 20) {
+                    Button { player.showQueue = true } label: {
+                        Image(systemName: "list.bullet")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundColor(.white.opacity(0.9))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button { player.showComments = true } label: {
+                        Image(systemName: "bubble.left")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundColor(.white.opacity(0.9))
+                    }
+                    .buttonStyle(.plain)
+
+                    Menu {
+                        if let s = player.current {
+                            Button { DL.shared.download(s) } label: {
+                                Label("下载", systemImage: "arrow.down.circle")
+                            }
+                            Button { player.playNext([s]) } label: {
+                                Label("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward")
+                            }
+                            Button { UIPasteboard.general.string = "\(s.name) - \(s.singer)" } label: {
+                                Label("复制歌名", systemImage: "doc.on.doc")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundColor(.white.opacity(0.9))
+                            .rotationEffect(.degrees(90))
+                    }
+                }
+            }
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 4)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 4)
     }
 
-    private var bottomBar: some View {
-        VStack(spacing: 10) {
-            Slider(value: Binding(get: { player.progress }, set: { player.seek(to: $0) }), in: 0...1)
-                .tint(T.accent)
+    /// 第三、四屏是白底信息页，在封面背景上套一张深色玻璃卡
+    private func panel<C: View>(_ content: C) -> some View {
+        content
+            .background(Color(hex: 0x14161C).opacity(0.94),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+    }
+}
+
+// MARK: - 底部控制区（所有屏共用：图标行 → 进度条 → 播放键，酷狗的顺序）
+
+struct PlayerBottomBar: View {
+    @ObservedObject var player = Player.shared
+    @EnvironmentObject var store: Store
+    @Binding var page: Int
+
+    @State private var scrubbing = false
+    @State private var draft: Double = 0
+
+    private var liked: Bool {
+        guard let s = player.current else { return false }
+        return store.favHashes.contains(s.hash)
+    }
+
+    private var shownTime: Int {
+        scrubbing ? Int(draft * Double(max(player.duration, 1))) : player.currentTime
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            iconRow
+            progressRow
+            controlRow
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
+    }
+
+    // MARK: 一排按钮（进度条上面）
+
+    private var iconRow: some View {
+        HStack {
+            iconButton("textformat.size", "词") { page = 1 }
+            iconButton("arrow.down.circle", nil) {
+                if let s = player.current { DL.shared.download(s) }
+            }
+            iconButton(liked ? "heart.fill" : "heart", nil, on: liked) {
+                if let s = player.current { store.toggleFav(s.hash) }
+            }
+            iconButton("bubble.left", nil) { player.showComments = true }
+            iconButton("list.bullet", "队列") { player.showQueue = true }
+
+            Menu {
+                if let s = player.current {
+                    Button { player.playNext([s]) } label: {
+                        Label("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward")
+                    }
+                    Button { player.enqueue([s]) } label: {
+                        Label("加到队列", systemImage: "text.badge.plus")
+                    }
+                    Button { UIPasteboard.general.string = "\(s.name) - \(s.singer)" } label: {
+                        Label("复制歌名", systemImage: "doc.on.doc")
+                    }
+                    Button { page = 2 } label: {
+                        Label("歌曲信息", systemImage: "info.circle")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18))
+                    .foregroundColor(.white.opacity(0.88))
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+            }
+        }
+    }
+
+    private func iconButton(_ icon: String, _ text: String?,
+                            on: Bool = false,
+                            _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 18))
+                    .foregroundColor(on ? T.accent : Color.white.opacity(0.88))
+                if let text = text {
+                    Text(text).font(.system(size: 9)).foregroundColor(Color.white.opacity(0.55))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 进度条
+
+    private var progressRow: some View {
+        VStack(spacing: 4) {
+            Slider(value: Binding(get: { scrubbing ? draft : player.progress },
+                                  set: { v in
+                                      draft = v
+                                      scrubbing = true
+                                      player.seek(to: v)
+                                  }),
+                   in: 0...1,
+                   onEditingChanged: { editing in
+                       if !editing { scrubbing = false }
+                   })
+                .tint(.white)
+
             HStack {
-                Text(mmss(player.currentTime))
+                Text(mmss(shownTime))
                 Spacer()
                 Text(mmss(player.duration))
             }
-            .font(.system(size: 11)).foregroundColor(T.sub)
-
-            HStack(spacing: 40) {
-                Button { player.prev() } label: {
-                    Image(systemName: "backward.fill").font(.system(size: 23)).foregroundColor(T.text)
-                }
-                .buttonStyle(.plain)
-                Button { player.toggle() } label: {
-                    ZStack {
-                        Circle().fill(T.accent).frame(width: 62, height: 62)
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 23, weight: .bold)).foregroundColor(.white)
-                    }
-                }
-                .buttonStyle(.plain)
-                Button { player.next() } label: {
-                    Image(systemName: "forward.fill").font(.system(size: 23)).foregroundColor(T.text)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 2)
-
-            HStack(spacing: 28) {
-                Button { player.showQueue = true } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "list.bullet")
-                        Text("队列 \(player.queueSongs.count)").font(.system(size: 12))
-                    }
-                    .foregroundColor(T.dim)
-                }
-                .buttonStyle(.plain)
-                Button { player.showComments = true } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "bubble.left")
-                        Text("评论").font(.system(size: 12))
-                    }
-                    .foregroundColor(T.dim)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.bottom, 12)
+            .font(.system(size: 11))
+            .foregroundColor(.white.opacity(0.60))
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 6)
+    }
+
+    // MARK: 播放键一排
+
+    private var controlRow: some View {
+        HStack {
+            Button { player.cycleRepeat() } label: {
+                Image(systemName: repeatIcon)
+                    .font(.system(size: 17))
+                    .foregroundColor(player.repeatMode == 0 ? Color.white.opacity(0.55) : T.accent)
+                    .frame(width: 46, height: 46)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button { player.prev() } label: {
+                Image(systemName: "backward.fill")
+                    .font(.system(size: 24))
+                    .foregroundColor(.white)
+                    .frame(width: 60, height: 60)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button { player.toggle() } label: {
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.18))
+                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+                        .frame(width: 68, height: 68)
+                    Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                        .font(.system(size: 26, weight: .medium))
+                        .foregroundColor(.white)
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 22)
+
+            Button { player.next() } label: {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 24))
+                    .foregroundColor(.white)
+                    .frame(width: 60, height: 60)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button { player.showQueue = true } label: {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 17))
+                    .foregroundColor(Color.white.opacity(0.55))
+                    .frame(width: 46, height: 46)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var repeatIcon: String {
+        switch player.repeatMode {
+        case 1: return "repeat.1"
+        case 2: return "shuffle"
+        default: return "repeat"
+        }
     }
 }
 
-// MARK: - 第一屏：封面
+// MARK: - 第一屏：封面（背景就是这张封面，中间压两行歌词，底部歌曲信息）
 
 struct PlayerCoverPage: View {
-    @ObservedObject var player = Player.shared
-
-    private var side: CGFloat { UIScreen.main.bounds.width - 96 }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 4)
-            if let s = player.current {
-                KCover(url: s.cover, size: side, radius: 22).kShadow()
-                VStack(spacing: 6) {
-                    Text(s.name)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(T.text)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                    Text(s.singer).font(.system(size: 13)).foregroundColor(T.dim).lineLimit(1)
-                    if !s.album.isEmpty {
-                        Text(s.album).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 30)
-                .padding(.top, 22)
-            } else {
-                T.fill.frame(width: side, height: side).cornerRadius(22)
-            }
-            Spacer(minLength: 4)
-        }
-    }
-}
-
-// MARK: - 第二屏：歌词
-
-struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
 
     private var cur: Int {
         player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
     }
 
+    private var preview: [String] {
+        guard !player.lyric.isEmpty else { return [] }
+        let i = min(max(cur, 0), player.lyric.count - 1)
+        var out = [player.lyric[i].text]
+        if i + 1 < player.lyric.count { out.append(player.lyric[i + 1].text) }
+        return out.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
     var body: some View {
-        Group {
-            if player.lyric.isEmpty {
-                Hint(text: player.current == nil ? "还没在放歌" : "这首歌暂时没有歌词")
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            ForEach(Array(player.lyric.enumerated()), id: \.element.id) { i, l in
-                                Text(l.text)
-                                    .font(.system(size: i == cur ? 17 : 15, weight: i == cur ? .semibold : .regular))
-                                    .foregroundColor(i == cur ? T.accent : T.dim)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .id(l.id)
-                                    .onTapGesture { player.seekTo(sec: l.time) }
-                            }
-                        }
-                        .padding(.horizontal, 26)
-                        .padding(.vertical, 26)
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+
+            VStack(spacing: 14) {
+                if preview.isEmpty {
+                    Text(player.current == nil ? "还没在放歌" : "纯音乐，请欣赏")
+                        .font(.system(size: 15))
+                        .foregroundColor(.white.opacity(0.55))
+                } else {
+                    Text(preview[0])
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(Color(hex: 0xFFE14D))
+                        .multilineTextAlignment(.center)
+                    if preview.count > 1 {
+                        Text(preview[1])
+                            .font(.system(size: 15))
+                            .foregroundColor(.white.opacity(0.55))
+                            .multilineTextAlignment(.center)
                     }
-                    .onChange(of: player.currentTime) { _ in
-                        guard cur >= 0, cur < player.lyric.count else { return }
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            proxy.scrollTo(player.lyric[cur].id, anchor: .center)
-                        }
+                }
+            }
+            .padding(.horizontal, 34)
+            .frame(maxWidth: .infinity)
+
+            Spacer(minLength: 0)
+
+            if let s = player.current {
+                VStack(spacing: 9) {
+                    Text(s.name)
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 7) {
+                        Text(s.singer)
+                            .font(.system(size: 14))
+                            .foregroundColor(.white.opacity(0.72))
+                            .lineLimit(1)
+                        PlayerChip(text: "关注")
+                        PlayerChip(text: "标准")
+                        PlayerChip(text: "3D丽音")
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 14)
+            }
+        }
+    }
+}
+
+/// 播放页里的小胶囊标签
+struct PlayerChip: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundColor(.white.opacity(0.78))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .overlay(Capsule().stroke(Color.white.opacity(0.26), lineWidth: 0.8))
+    }
+}
+
+// MARK: - 第二屏：全屏歌词（歌名搬到顶部，长按歌词进入拖动定位）
+
+struct PlayerLyricPage: View {
+    @ObservedObject var player = Player.shared
+
+    @State private var dragging = false
+    @State private var selIdx = 0
+    @State private var dragStart = 0
+
+    private var cur: Int {
+        player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+
+            if player.lyric.isEmpty {
+                Spacer()
+                Hint(text: player.current == nil ? "还没在放歌" : "这首歌暂时没有歌词")
+                Spacer()
+            } else {
+                ZStack {
+                    lyricScroll
+                    if dragging {
+                        // 拖动定位时由这层吃掉手势，避免和 ScrollView 抢
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { v in
+                                        let step = Int((v.translation.height / 44).rounded())
+                                        let n = max(0, min(player.lyric.count - 1, dragStart + step))
+                                        if n != selIdx { selIdx = n }
+                                    }
+                                    .onEnded { _ in commit() }
+                            )
                     }
                 }
             }
         }
+    }
+
+    private var header: some View {
+        VStack(spacing: 7) {
+            Text(player.current?.name ?? "青岑音乐")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 7) {
+                Text(player.current?.singer ?? "")
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.70))
+                    .lineLimit(1)
+                PlayerChip(text: "关注")
+                PlayerChip(text: "标准")
+                PlayerChip(text: "3D丽音")
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 2)
+        .padding(.bottom, 12)
+    }
+
+    private var lyricScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 18) {
+                    ForEach(Array(player.lyric.enumerated()), id: \.element.id) { i, l in
+                        let active = dragging ? i == selIdx : i == cur
+                        HStack(spacing: 8) {
+                            if dragging && i == selIdx {
+                                Text(mmss(Int(l.time)))
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.white.opacity(0.60))
+                            }
+                            Text(l.text)
+                                .font(.system(size: active ? 17 : 15,
+                                              weight: active ? .semibold : .regular))
+                                .foregroundColor(active ? .white : Color.white.opacity(0.55))
+                                .frame(maxWidth: .infinity,
+                                       alignment: dragging ? .leading : .center)
+                                .multilineTextAlignment(dragging ? .leading : .center)
+                                .id(l.id)
+                                .contentShape(Rectangle())
+                                .onTapGesture { player.seekTo(sec: l.time) }
+                                .onLongPressGesture(minimumDuration: 0.35) {
+                                    selIdx = i
+                                    dragStart = i
+                                    withAnimation(.easeOut(duration: 0.15)) { dragging = true }
+                                }
+                        }
+                        .padding(.horizontal, dragging ? 12 : 0)
+                        .padding(.vertical, dragging && i == selIdx ? 8 : 0)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(dragging && i == selIdx ? Color.white.opacity(0.14) : Color.clear)
+                        )
+                    }
+                }
+                .padding(.horizontal, 26)
+                .padding(.vertical, 20)
+            }
+            .onChange(of: player.currentTime) { _ in
+                guard !dragging, cur >= 0, cur < player.lyric.count else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(player.lyric[cur].id, anchor: .center)
+                }
+            }
+            .onChange(of: selIdx) { _ in
+                guard dragging, selIdx >= 0, selIdx < player.lyric.count else { return }
+                withAnimation(.easeOut(duration: 0.12)) {
+                    proxy.scrollTo(player.lyric[selIdx].id, anchor: .center)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if dragging {
+                    Button { commit() } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.down")
+                            Text("松手定位").font(.system(size: 10))
+                        }
+                        .foregroundColor(.white.opacity(0.72))
+                        .padding(10)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func commit() {
+        guard dragging else { return }
+        if selIdx >= 0, selIdx < player.lyric.count {
+            player.seekTo(sec: player.lyric[selIdx].time)
+        }
+        withAnimation(.easeOut(duration: 0.15)) { dragging = false }
     }
 }
 
