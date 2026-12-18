@@ -491,28 +491,10 @@ struct PlayerView: View {
         .onChange(of: player.current?.hash) { _ in loadArt() }
     }
 
-    /// 第三屏：歌曲相关。右侧满高卡片，左边留 100pt 露出歌词页的右边缘
+    /// 第三屏：歌曲相关。独立成一整屏，跟着翻页从右往左滑出来
     private func relatedPage(w: CGFloat) -> some View {
-        let side: CGFloat = 100
-        return ZStack(alignment: .trailing) {
-            // 左边露出的那条：歌词页右边缘切片，不可交互
-            PlayerLyricPage()
-                .frame(width: w)
-                .frame(width: side, alignment: .trailing)
-                .clipped()
-                .overlay(Color.black.opacity(0.22))
-                .overlay(alignment: .trailing) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.10))
-                        .frame(width: 0.6)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .allowsHitTesting(false)
-
-            PlayerRelatedView()
-                .frame(width: w - side)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        PlayerRelatedView(art: art)
+            .frame(width: w)
     }
 
     /// 播放页本身永远是深色（封面打底），但队列浮层要跟 App 主题走
@@ -1302,6 +1284,8 @@ struct LyricSettingsPanel: View {
 struct PlayerRelatedView: View {
     @ObservedObject var player = Player.shared
     @EnvironmentObject private var store: Store
+    /// 播放页算好的封面，拿来当这页的模糊底
+    var art: UIImage?
 
     @State private var mvTarget: MvItem?
     @State private var album: Album?
@@ -1313,53 +1297,69 @@ struct PlayerRelatedView: View {
     @State private var introOpen = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("歌曲相关")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 4)
-                .padding(.bottom, 8)
+        ZStack {
+            background
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 12) {
-                    if let s = player.current {
-                        infoCard(s)
-                        if let r = rank, !r.rows.isEmpty { rankCard(r) }
-                        if !similarSongs.isEmpty {
-                            songCard("相似歌曲", similarSongs.count, similarSongs)
+            VStack(spacing: 0) {
+                Text("歌曲相关")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 12) {
+                        if let s = player.current {
+                            infoCard(s)
+                            if let r = rank, !r.rows.isEmpty { rankCard(r) }
+                            if !similarSongs.isEmpty {
+                                songCard("相似歌曲", similarSongs.count, similarSongs)
+                            }
+                            if !versions.isEmpty {
+                                songCard("更多版本", versions.count, versions)
+                            }
+                            if !mvs.isEmpty { mvCard }
+                            AudioParamCard()
+                        } else {
+                            Text("还没在放歌")
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.5))
+                                .padding(.top, 60)
                         }
-                        if !versions.isEmpty {
-                            songCard("更多版本", versions.count, versions)
-                        }
-                        if !mvs.isEmpty { mvCard }
-                        AudioParamCard()
-                    } else {
-                        Text("还没在放歌")
-                            .font(.system(size: 13))
-                            .foregroundColor(.white.opacity(0.5))
-                            .padding(.top, 60)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
+                    .padding(.bottom, 26)
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
             }
-            .background(Color(hex: 0x14161C).opacity(0.97),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color.white.opacity(0.06), lineWidth: 0.8)
-            )
-            .padding(.trailing, 8)
-            .padding(.bottom, 6)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: 0x0C0E12))
+        .clipped()
         .fullScreenCover(item: $mvTarget) { mv in
             MvView(mv: mv)
         }
         .onAppear { load() }
         .onChange(of: player.current?.hash) { _ in load() }
+    }
+
+    /// 封面糊底 + 深色罩，跟播放页同一套色系
+    private var background: some View {
+        ZStack {
+            Color(hex: 0x0C0E12)
+            if let ui = art {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: 45)
+                    .overlay(Color(hex: 0x0C0E12).opacity(0.74))
+            } else {
+                LinearGradient(colors: [Color(hex: 0x1C2530), Color(hex: 0x120F14)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .clipped()
     }
 
     /// 相似歌曲要剔掉已经在「更多版本」里的同名版本
