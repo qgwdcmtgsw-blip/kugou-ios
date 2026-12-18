@@ -31,27 +31,29 @@ struct PlaylistView: View {
     var body: some View {
         ZStack(alignment: .top) {
         ScrollView(showsIndicators: false) {
-            LazyVStack(spacing: 0) {
+            VStack(spacing: 0) {
                 hero
                 infoBlock
-                ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                    SongRow(song: s, index: i, songs: list, source: title, large: true)
-                    Divider().background(T.line).padding(.leading, 86)
-                }
-                if !end && !songs.isEmpty {
-                    Button {
-                        page += 1
-                        load()
-                    } label: {
-                        Text(loading ? "加载中…" : "加载更多")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(T.accent)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                        SongRow(song: s, index: i, songs: list, source: title, large: true)
+                        Divider().background(T.line).padding(.leading, 86)
                     }
-                    .buttonStyle(.plain)
+                    if !end && !songs.isEmpty {
+                        Button {
+                            page += 1
+                            load()
+                        } label: {
+                            Text(loading ? "加载中…" : "加载更多")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(T.accent)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲，返回重进试试") }
                 }
-                if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲，返回重进试试") }
                 if !comments.isEmpty { commentBlock }
                 if !similar.isEmpty { similarBlock }
             }
@@ -122,18 +124,22 @@ struct PlaylistView: View {
                     T.fill
                 }
             }
-            .frame(height: 252)
+            .frame(height: 268)
             .frame(maxWidth: .infinity)
             .clipped()
-            .blur(radius: 12)
-            .overlay(Color.black.opacity(0.10))
+            .blur(radius: 3)
+            .overlay(T.bg.opacity(0.18))
 
             LinearGradient(
-                colors: [.clear, T.bg.opacity(0.55), T.bg],
-                startPoint: UnitPoint(x: 0.5, y: 0.25),
+                stops: [
+                    .init(color: .clear, location: 0.55),
+                    .init(color: T.bg.opacity(0.88), location: 0.86),
+                    .init(color: T.bg, location: 1.0)
+                ],
+                startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 252)
+            .frame(height: 268)
 
             Text(info?.name ?? title)
                 .font(.system(size: 24, weight: .heavy))
@@ -141,9 +147,9 @@ struct PlaylistView: View {
                 .lineSpacing(3)
                 .lineLimit(2)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                .padding(.bottom, 12)
         }
-        .frame(height: 252)
+        .frame(height: 268)
     }
 
     // MARK: 资料区
