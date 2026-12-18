@@ -512,16 +512,17 @@ struct PlayerView: View {
 
             // 2) 延展层：20×44 的小图铺满 + 模糊，只保留原图纵向色彩分布，看不到画面内容
             //    放大 1.3 倍是为了让模糊产生的透明边跑到屏幕外，否则四周会透出底色发白
+            //    封面页只压 4%，让顶部延展色和封面天空亮度接近，接缝才不突兀
             if let small = artSmall {
                 Image(uiImage: small)
                     .resizable()
                     .scaledToFill()
                     .blur(radius: page == 0 ? 36 : 24)
-                    .overlay(Color.black.opacity(page == 0 ? 0.20 : 0.26))
+                    .overlay(Color.black.opacity(page == 0 ? 0.04 : 0.26))
                     .scaleEffect(1.3)
             }
 
-            // 3) 封面页：主图等比完整显示、下移 88pt、上下羽化融进延展层
+            // 3) 封面页：主图等比完整显示、下移 88pt、上下长羽化融进延展层
             if page == 0, let ui = art {
                 Image(uiImage: ui)
                     .resizable()
@@ -529,20 +530,22 @@ struct PlayerView: View {
                     .mask(
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.07),
-                            .init(color: .white, location: 0.90),
+                            .init(color: .white, location: 0.18),
+                            .init(color: .white, location: 0.88),
                             .init(color: .clear, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                     )
                     .padding(.top, 88)
             }
 
-            // 4) 上下压暗，保证状态栏 / 歌词 / 控制区文字可读
+            // 4) 上下压暗，保证状态栏 / 歌词 / 控制区文字可读；
+            //    顶部只在状态栏那一小段压，迅速回落到 0，避免在封面顶边形成一条暗带
             LinearGradient(stops: [
                 .init(color: Color.black.opacity(0.30), location: 0),
-                .init(color: Color.black.opacity(0.04), location: 0.20),
-                .init(color: Color.black.opacity(0.18), location: 0.52),
-                .init(color: Color.black.opacity(0.68), location: 0.84),
+                .init(color: Color.black.opacity(0.06), location: 0.12),
+                .init(color: Color.black.opacity(0.02), location: 0.32),
+                .init(color: Color.black.opacity(0.18), location: 0.56),
+                .init(color: Color.black.opacity(0.66), location: 0.84),
                 .init(color: Color.black.opacity(0.88), location: 1)
             ], startPoint: .top, endPoint: .bottom)
         }
