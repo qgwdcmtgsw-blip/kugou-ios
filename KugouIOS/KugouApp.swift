@@ -46,6 +46,7 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $player.showFull) { PlayerView() }
+        .preferredColorScheme(store.theme == "dark" ? .dark : (store.theme == "light" ? .light : nil))
         .onAppear {
             if !store.loggedIn { showLogin = true }
         }

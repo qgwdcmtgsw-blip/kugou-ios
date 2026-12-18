@@ -24,6 +24,11 @@ final class Store: ObservableObject {
     @Published var quality: String {
         didSet { d.set(quality, forKey: "quality") }
     }
+
+    /// 外观：auto / light / dark
+    @Published var theme: String {
+        didSet { d.set(theme, forKey: "theme") }
+    }
     @Published var favHashes: [String] {
         didSet { d.set(favHashes, forKey: "favHashes") }
     }
@@ -49,6 +54,7 @@ final class Store: ObservableObject {
         nickname = d.string(forKey: "nickname") ?? ""
         avatar = d.string(forKey: "avatar") ?? ""
         quality = d.string(forKey: "quality") ?? "auto"
+        theme = d.string(forKey: "theme") ?? "auto"
         favHashes = d.stringArray(forKey: "favHashes") ?? []
         searchHistory = d.stringArray(forKey: "searchHistory") ?? []
         recent = Store.decodeSongs(d.string(forKey: "recentSongs") ?? "")

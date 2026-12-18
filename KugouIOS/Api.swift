@@ -23,6 +23,23 @@ struct Tile: Identifiable {
     var sub: String
     var kind: Int // 1 歌单, 2 榜单, 3 歌手
     var extra: String = ""
+    /// 榜单分组（classify 1..5），非榜单为空
+    var group: String = ""
+}
+
+/// 首页轮播（/yueku/banner 的 ads）
+struct BannerItem: Identifiable {
+    var id: String
+    var title: String
+    var image: String
+    var link: String
+}
+
+/// 歌单分类：大分类 → 小分类
+struct TagGroup: Identifiable {
+    var id: String
+    var name: String
+    var children: [TagName]
 }
 
 struct TagName: Identifiable {
@@ -351,7 +368,8 @@ final class Api {
                     cover: coverURL(sval(it, "album_img_9", "img_9", "imgurl")),
                     sub: sub,
                     kind: 2,
-                    extra: sval(it, "rank_cid")
+                    extra: sval(it, "rank_cid"),
+                    group: "\(ival(it, "classify"))"
                 )
             })
         }
@@ -574,24 +592,36 @@ final class Api {
         }
     }
 
-    /// 歌单分类标签（父 + 子，扁平成一排 chip）
-    func playlistTags(_ cb: @escaping ([TagName]) -> Void) {
+    /// 首页轮播（飞牛首页那排大图）
+    func yuekuBanner(_ cb: @escaping ([BannerItem]) -> Void) {
+        get("/yueku/banner") { o in
+            cb(jobjs(oval(o, "data"), "ads").compactMap { a -> BannerItem? in
+                let img = coverURL(sval(a, "img_url", "imgurl", "image"))
+                guard !img.isEmpty else { return nil }
+                return BannerItem(
+                    id: sval(a, "id", "title"),
+                    title: sval(a, "title"),
+                    image: img,
+                    link: sval(oval(a, "extra"), "url")
+                )
+            })
+        }
+    }
+
+    /// 歌单分类标签：大分类（场景/主题/语种…）下挂小分类
+    func playlistTags(_ cb: @escaping ([TagGroup]) -> Void) {
         get("/playlist/tags") { o in
-            var out: [TagName] = []
-            var seen = Set<String>()
+            var out: [TagGroup] = []
             for p in jobjs(o, "data") {
                 let pid = sval(p, "tag_id"), pn = sval(p, "tag_name")
-                if !pid.isEmpty, !pn.isEmpty, !seen.contains(pid) {
-                    out.append(TagName(id: pid, name: pn))
-                    seen.insert(pid)
-                }
-                for c in jarr(p, "son").orEmpty().compactMap({ $0 as? JO }) {
+                if pid.isEmpty || pn.isEmpty { continue }
+                let kids: [TagName] = jarr(p, "son").orEmpty().compactMap { c -> TagName? in
+                    guard let c = c as? JO else { return nil }
                     let cid = sval(c, "tag_id"), cn = sval(c, "tag_name")
-                    if !cid.isEmpty, !cn.isEmpty, !seen.contains(cid) {
-                        out.append(TagName(id: cid, name: cn))
-                        seen.insert(cid)
-                    }
+                    if cid.isEmpty || cn.isEmpty { return nil }
+                    return TagName(id: cid, name: cn)
                 }
+                out.append(TagGroup(id: pid, name: pn, children: kids))
             }
             cb(out)
         }

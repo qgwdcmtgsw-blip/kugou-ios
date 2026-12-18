@@ -187,6 +187,7 @@ struct SettingsView: View {
     @EnvironmentObject var store: Store
     @State private var base = ""
     @State private var quality = "auto"
+    @State private var theme = "auto"
 
     var body: some View {
         ScrollView {
@@ -210,6 +211,19 @@ struct SettingsView: View {
                             .background(T.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                }
+                .padding(14)
+                .kCard(14)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("外观").font(.system(size: 12)).foregroundColor(T.dim)
+                    Picker("", selection: $theme) {
+                        Text("跟随系统").tag("auto")
+                        Text("浅色").tag("light")
+                        Text("深色").tag("dark")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: theme) { v in store.theme = v }
                 }
                 .padding(14)
                 .kCard(14)
@@ -246,6 +260,7 @@ struct SettingsView: View {
         .onAppear {
             base = store.baseUrl
             quality = store.quality
+            theme = store.theme
         }
     }
 }
@@ -257,7 +272,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.0").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.1").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

@@ -1,4 +1,76 @@
 import SwiftUI
+import UIKit
+
+// MARK: - 首页英雄图（轮播）
+
+struct HeroCarousel: View {
+    let items: [BannerItem]
+    @State private var idx = 0
+
+    private let timer = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            TabView(selection: $idx) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, b in
+                    ZStack(alignment: .bottomLeading) {
+                        AsyncImage(url: URL(string: b.image),
+                                   transaction: .init(animation: .easeOut(duration: 0.2))) { phase in
+                            switch phase {
+                            case .success(let img):
+                                img.resizable().scaledToFill()
+                            default:
+                                T.fill
+                            }
+                        }
+                        LinearGradient(colors: [.clear, .black.opacity(0.6)],
+                                       startPoint: .center, endPoint: .bottom)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(b.title)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Text(b.link.isEmpty ? "" : "点按查看")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white.opacity(0.85))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 14)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 152)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard !b.link.isEmpty, let u = URL(string: b.link) else { return }
+                        UIApplication.shared.open(u)
+                    }
+                    .tag(i)
+                }
+            }
+            .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+            .frame(height: 152)
+
+            if items.count > 1 {
+                HStack(spacing: 5) {
+                    ForEach(0..<items.count, id: \.self) { i in
+                        Capsule()
+                            .fill(i == idx ? Color.white : Color.white.opacity(0.45))
+                            .frame(width: i == idx ? 14 : 5, height: 4)
+                    }
+                }
+                .padding(.bottom, 10)
+            }
+        }
+        .onReceive(timer) { _ in
+            guard items.count > 1 else { return }
+            withAnimation(.easeInOut(duration: 0.35)) {
+                idx = (idx + 1) % items.count
+            }
+        }
+    }
+}
 
 // MARK: - 播放历史（对齐飞牛的「播放历史」入口）
 
@@ -227,10 +299,11 @@ struct AllPlaylistsView: View {
     }
 }
 
-// MARK: - 分类（标签 → 该分类歌单）
+// MARK: - 分类（大分类 → 小分类）
 
 struct TagView: View {
-    @State private var tags: [TagName] = []
+    @State private var groups: [TagGroup] = []
+    @State private var sel = 0
     @State private var loading = true
 
     private let cols = [GridItem(.flexible(), spacing: 10),
@@ -239,34 +312,70 @@ struct TagView: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: cols, spacing: 10) {
-                ForEach(tags) { t in
-                    NavigationLink(destination: TagPlaylistsView(tag: t)) {
-                        Text(t.name)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(T.text)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .kCard(12)
+            VStack(alignment: .leading, spacing: 14) {
+                if groups.isEmpty {
+                    Hint(text: loading ? "加载中…" : "没拉到分类")
+                } else {
+                    // 一级：大分类
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                                Button { sel = i } label: {
+                                    Text(g.name)
+                                        .font(.system(size: 13, weight: sel == i ? .semibold : .regular))
+                                        .foregroundColor(sel == i ? .white : T.dim)
+                                        .padding(.horizontal, 15)
+                                        .padding(.vertical, 7)
+                                        .background(sel == i ? T.accent : T.fill, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
                     }
-                    .buttonStyle(.plain)
+
+                    // 二级：该大分类下的小分类
+                    let kids = groups[sel].children
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(groups[sel].name)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(T.text)
+                        Text("\(kids.count) 个分类")
+                            .font(.system(size: 11))
+                            .foregroundColor(T.sub)
+                    }
+                    .padding(.horizontal, 16)
+
+                    LazyVGrid(columns: cols, spacing: 10) {
+                        ForEach(kids) { t in
+                            NavigationLink(destination: TagPlaylistsView(tag: t)) {
+                                Text(t.name)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(T.text)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .kCard(12)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+
+                    if kids.isEmpty { Hint(text: "这个分类下面还没有小分类") }
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.top, 8)
-            if tags.isEmpty {
-                Hint(text: loading ? "加载中…" : "没拉到分类")
-            }
+            .padding(.bottom, 96)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("分类")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if tags.isEmpty {
+            if groups.isEmpty {
                 Api.shared.playlistTags { list in
                     loading = false
-                    tags = list
+                    groups = list
                 }
             }
         }

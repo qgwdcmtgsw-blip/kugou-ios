@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var tiles: [Tile] = []
     @State private var daily: [Song] = []
     @State private var news: [Song] = []
+    @State private var banners: [BannerItem] = []
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
@@ -25,6 +26,10 @@ struct HomeView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     header
+                    if !banners.isEmpty {
+                        HeroCarousel(items: banners)
+                            .padding(.horizontal, 16)
+                    }
                     quickRow
                     entryGrid
                     if !news.isEmpty { newsSection }
@@ -49,6 +54,16 @@ struct HomeView: View {
                 .font(.system(size: 26, weight: .heavy))
                 .foregroundColor(T.text)
             Spacer(minLength: 0)
+            Button {
+                store.theme = (store.theme == "dark" ? "light" : "dark")
+            } label: {
+                Image(systemName: store.theme == "dark" ? "sun.max.fill" : "moon.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(T.dim)
+                    .frame(width: 38, height: 38)
+                    .background(T.fill, in: Circle())
+            }
+            .buttonStyle(.plain)
             Button { onTab(2) } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .semibold))
@@ -134,6 +149,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(Array(news.prefix(8).enumerated()), id: \.element.id) { i, s in
@@ -224,6 +240,9 @@ struct HomeView: View {
     // MARK: 数据
 
     private func loadAll() {
+        if banners.isEmpty {
+            Api.shared.yuekuBanner { banners = $0 }
+        }
         if tiles.isEmpty { loadPlaylists() }
         if daily.isEmpty {
             Api.shared.everyday { daily = $0 }
