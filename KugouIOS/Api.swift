@@ -56,6 +56,7 @@ struct PlInfo {
     var intro: String = ""
     var count: Int = 0
     var collects: Int = 0
+    var playCount: Int = 0
     var created: String = ""
     var tags: [TagName] = []
 }
@@ -395,6 +396,7 @@ final class Api {
                 info.intro = sval(li, "intro")
                 info.count = ival(li, "count")
                 info.collects = ival(li, "collect_total")
+                info.playCount = ival(li, "play_count", "play_total")
                 info.created = sval(li, "publish_date")
                 if info.created.isEmpty {
                     let ts = ival(li, "create_time")

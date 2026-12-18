@@ -17,14 +17,19 @@ struct PlaylistView: View {
     @State private var comments: [CommentItem] = []
     @State private var commentCount = 0
     @State private var similar: [Tile] = []
+    @State private var followed = false
+    @State private var reversed = false
+
+    private var list: [Song] { reversed ? Array(songs.reversed()) : songs }
 
     var body: some View {
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 0) {
-                header
-                ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                    SongRow(song: s, index: i, songs: songs, source: title)
-                    Divider().background(T.line).padding(.leading, 76)
+                hero
+                infoBlock
+                ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                    SongRow(song: s, index: i, songs: list, source: title, large: true)
+                    Divider().background(T.line).padding(.leading, 86)
                 }
                 if !end && !songs.isEmpty {
                     Button {
@@ -43,76 +48,111 @@ struct PlaylistView: View {
                 if !comments.isEmpty { commentBlock }
                 if !similar.isEmpty { similarBlock }
             }
-            .padding(.bottom, 92)
+            .padding(.bottom, 110)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle(title)
+        .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
+        .kClearNavBar()
         .onAppear { if songs.isEmpty { load() } }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                KCover(url: info?.cover ?? "", size: 112, radius: 12)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(info?.name ?? title)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(T.text)
-                        .lineLimit(2)
-                    HStack(spacing: 6) {
-                        if let pic = info?.userPic, !pic.isEmpty {
-                            KCover(url: pic, size: 18, radius: 9)
-                        }
-                        Text(info?.user ?? "酷狗用户")
-                            .font(.system(size: 12)).foregroundColor(T.dim).lineLimit(1)
-                    }
-                    if let tags = info?.tags, !tags.isEmpty {
-                        HStack(spacing: 6) {
-                            ForEach(tags.prefix(3)) { t in
-                                Text(t.name)
-                                    .font(.system(size: 10))
-                                    .foregroundColor(T.dim)
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(T.fill, in: Capsule())
-                            }
-                        }
-                    }
-                    Text(metaText)
-                        .font(.system(size: 11)).foregroundColor(T.sub)
+    // MARK: 头图（封面模糊大图 + 大标题）
+
+    private var hero: some View {
+        ZStack(alignment: .bottomLeading) {
+            AsyncImage(url: URL(string: info?.cover ?? "")) { phase in
+                if let img = phase.image {
+                    img.resizable().scaledToFill()
+                } else {
+                    T.fill
                 }
+            }
+            .frame(height: 330)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .blur(radius: 12)
+            .overlay(Color.black.opacity(0.10))
+
+            LinearGradient(
+                colors: [.clear, T.bg.opacity(0.55), T.bg],
+                startPoint: UnitPoint(x: 0.5, y: 0.25),
+                endPoint: .bottom
+            )
+            .frame(height: 330)
+
+            Text(info?.name ?? title)
+                .font(.system(size: 27, weight: .heavy))
+                .foregroundColor(T.text)
+                .lineSpacing(3)
+                .lineLimit(2)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+        }
+        .frame(height: 330)
+    }
+
+    // MARK: 资料区
+
+    private var infoBlock: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                if let pic = info?.userPic, !pic.isEmpty {
+                    KCover(url: pic, size: 24, radius: 12)
+                }
+                Text(info?.user ?? "酷狗用户")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(T.text)
+                    .lineLimit(1)
+                Button { followed.toggle() } label: {
+                    Text(followed ? "已关注" : "关注")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(followed ? T.dim : T.text)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .overlay(Capsule().stroke(T.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
                 Spacer(minLength: 0)
             }
 
             if let info = info {
                 NavigationLink(destination: PlaylistInfoView(info: info)) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "text.alignleft").font(.system(size: 11)).foregroundColor(T.sub)
-                        Text(info.intro.isEmpty ? "共 \(info.count) 首歌曲" : info.intro)
+                    HStack(spacing: 8) {
+                        Image(systemName: "headphones")
+                            .font(.system(size: 12))
+                            .foregroundColor(T.sub)
+                        if info.playCount > 0 {
+                            Text(playText(info.playCount))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(T.dim)
+                        }
+                        Text(info.intro.isEmpty ? "这个歌单还没有简介" : info.intro)
                             .font(.system(size: 12))
                             .foregroundColor(T.dim)
                             .lineLimit(1)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(T.sub)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(T.sub)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(T.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
 
             HStack(spacing: 10) {
                 Button {
-                    if !songs.isEmpty { player.play(songs, at: 0, from: title) }
+                    guard !list.isEmpty else { return }
+                    player.play(list, at: 0, from: title)
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
-                        Text("播放全部").font(.system(size: 14, weight: .semibold))
+                        Text("播放全部").font(.system(size: 15, weight: .semibold))
                     }
-                    .foregroundColor(.white)
+                    .foregroundColor(T.text)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(T.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.vertical, 13)
+                    .background(T.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
 
@@ -120,28 +160,61 @@ struct PlaylistView: View {
                     songs.forEach { if !store.isFav($0.hash) { store.favHashes.append($0.hash) } }
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "heart").font(.system(size: 13))
-                        Text("收藏全部").font(.system(size: 14, weight: .medium))
+                        Image(systemName: "heart").font(.system(size: 14))
+                        Text("收藏").font(.system(size: 15, weight: .medium))
+                        if let c = info?.collects, c > 0 {
+                            Text(playText(c))
+                                .font(.system(size: 12))
+                                .foregroundColor(T.sub)
+                        }
                     }
                     .foregroundColor(T.text)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(T.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(T.line, lineWidth: 0.8))
+                    .padding(.vertical, 13)
+                    .background(T.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
 
-            HStack {
-                Text("\(total > 0 ? total : songs.count) 首歌曲")
-                    .font(.system(size: 16, weight: .bold)).foregroundColor(T.text)
-                Spacer()
+            HStack(spacing: 18) {
+                Text("\(total > 0 ? total : songs.count)首歌曲")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(T.text)
+                Spacer(minLength: 0)
+                Button {
+                    songs.forEach { if !store.isFav($0.hash) { store.favHashes.append($0.hash) } }
+                } label: {
+                    Image(systemName: "heart")
+                        .font(.system(size: 16))
+                        .foregroundColor(T.dim)
+                }
+                .buttonStyle(.plain)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { reversed.toggle() }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 16))
+                        .foregroundColor(reversed ? T.accent : T.dim)
+                }
+                .buttonStyle(.plain)
+                if let info = info {
+                    NavigationLink(destination: PlaylistInfoView(info: info)) {
+                        Image(systemName: "text.alignleft")
+                            .font(.system(size: 16))
+                            .foregroundColor(T.dim)
+                    }
+                }
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
+        .padding(.bottom, 6)
+    }
+
+    private func playText(_ n: Int) -> String {
+        if n >= 100_000_000 { return String(format: "%.1f亿", Double(n) / 100_000_000) }
+        if n >= 10_000 { return String(format: "%.0f万", Double(n) / 10_000) }
+        return "\(n)"
     }
 
     private var commentBlock: some View {
@@ -218,13 +291,6 @@ struct PlaylistView: View {
         }
         .padding(.top, 20)
         .padding(.bottom, 8)
-    }
-
-    private var metaText: String {
-        var parts: [String] = []
-        if let c = info?.count, c > 0 { parts.append("\(c) 首") }
-        if let c = info?.collects, c > 0 { parts.append("收藏 " + numText(c)) }
-        return parts.joined(separator: " · ")
     }
 
     private func load() {

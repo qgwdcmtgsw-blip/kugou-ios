@@ -95,3 +95,15 @@ func mmss(_ sec: Int) -> String {
     if sec <= 0 { return "--:--" }
     return String(format: "%d:%02d", sec / 60, sec % 60)
 }
+
+extension View {
+    /// 让导航栏背景透明（iOS 16 才有 toolbarBackground，15 上保持原样）
+    @ViewBuilder
+    func kClearNavBar() -> some View {
+        if #available(iOS 16.0, *) {
+            self.toolbarBackground(.hidden, for: .navigationBar)
+        } else {
+            self
+        }
+    }
+}

@@ -26,6 +26,8 @@ struct SongRow: View {
     let songs: [Song]
     /// 队列页里「来自：xxx」用的来源名
     var source: String = "歌曲列表"
+    /// 歌单详情那种大行（封面 56）
+    var large: Bool = false
     @EnvironmentObject var player: Player
     @EnvironmentObject var store: Store
 
@@ -40,17 +42,17 @@ struct SongRow: View {
                 }
             }
             .frame(width: 14)
-            KCover(url: song.cover, size: 44, radius: 8)
+            KCover(url: song.cover, size: large ? 56 : 44, radius: large ? 10 : 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.name)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: large ? 15 : 14, weight: .medium))
                     .foregroundColor(player.current?.hash == song.hash ? T.accent : T.text)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(song.singer).font(.system(size: 11)).foregroundColor(T.dim).lineLimit(1)
+                    Text(song.singer).font(.system(size: large ? 12 : 11)).foregroundColor(T.dim).lineLimit(1)
                     if song.album.isEmpty == false {
-                        Text("·").font(.system(size: 11)).foregroundColor(T.sub)
-                        Text(song.album).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+                        Text("·").font(.system(size: large ? 12 : 11)).foregroundColor(T.sub)
+                        Text(song.album).font(.system(size: large ? 12 : 11)).foregroundColor(T.sub).lineLimit(1)
                     }
                 }
             }
