@@ -406,7 +406,7 @@ struct PlayerView: View {
         ZStack {
             Group {
                 if let s = player.current {
-                    let big = Api.shared.coverBig(s.cover, size: "1080")
+                    let big = coverBig(s.cover, size: "1080")
                     if s.cover.hasPrefix("/"), let img = UIImage(contentsOfFile: s.cover) {
                         Image(uiImage: img).resizable().scaledToFill()
                     } else if let u = URL(string: big), big.hasPrefix("http") {
