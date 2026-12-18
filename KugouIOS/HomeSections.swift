@@ -263,14 +263,30 @@ struct SingerListView: View {
     }
 }
 
-// MARK: - 全部歌单（分类浏览）
+// MARK: - 歌单广场（原「分类」页已合并进来：顶部固定 tab + 最右分层菜单）
+
+/// 顶部可固定的分类 tab
+struct PlazaTab: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+}
 
 struct AllPlaylistsView: View {
     @State private var tiles: [Tile] = []
-    @State private var cats: [TagName] = []
+    @State private var groups: [TagGroup] = []
     @State private var cat = "0"
     @State private var loading = false
     @State private var loadedOnce = false
+    @State private var showMenu = false
+    @State private var pins: [PlazaTab] = []
+    @AppStorage("plazaPins") private var pinsRaw = ""
+
+    private let defPins = [PlazaTab(id: "0", name: "推荐"),
+                           PlazaTab(id: "11292", name: "Hi-Res"),
+                           PlazaTab(id: "587", name: "学习"),
+                           PlazaTab(id: "670", name: "下午茶"),
+                           PlazaTab(id: "583", name: "睡前"),
+                           PlazaTab(id: "69", name: "运动")]
 
     private let cols = [GridItem(.flexible(), spacing: 10),
                         GridItem(.flexible(), spacing: 10),
@@ -279,7 +295,7 @@ struct AllPlaylistsView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                chips
+                tabBar
                 LazyVGrid(columns: cols, spacing: 16) {
                     ForEach(tiles) { t in
                         NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
@@ -300,63 +316,181 @@ struct AllPlaylistsView: View {
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("歌单广场")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showMenu) {
+            PlazaMenuSheet(groups: groups, pins: $pins, current: cat,
+                           onPick: pick, onChange: savePins)
+        }
         .onAppear {
             guard !loadedOnce else { return }
             loadedOnce = true
-            loadCats()
+            loadPins()
+            Api.shared.playlistTags { g in groups = g }
             load()
         }
     }
 
-    // MARK: 分类切换
+    // MARK: 顶部 tab 行（选中/固定的分类在这里，最右是分层菜单）
 
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                chipItem("0", "推荐")
-                ForEach(cats) { c in
-                    chipItem(c.id, c.name)
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    ForEach(pins) { t in
+                        Button { pick(t) } label: {
+                            Text(t.name)
+                                .font(.system(size: 16, weight: cat == t.id ? .semibold : .regular))
+                                .foregroundColor(cat == t.id ? T.text : T.sub)
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
-        }
-    }
 
-    private func chipItem(_ id: String, _ name: String) -> some View {
-        Button {
-            guard cat != id else { return }
-            cat = id
-            tiles = []
-            load()
-        } label: {
-            Text(name)
-                .font(.system(size: 16, weight: cat == id ? .semibold : .regular))
-                .foregroundColor(cat == id ? T.text : T.sub)
-                .padding(.vertical, 2)
-        }
-        .buttonStyle(.plain)
-    }
+            Divider().frame(height: 18)
 
-    // MARK: 数据（和飞牛一样走 top_playlist，只取 12 条）
-
-    private func loadCats() {
-        Api.shared.playlistTags { groups in
-            // 和酷狗歌单广场一致：Hi-Res 打头，再跟「场景」下面的学习 / 下午茶 / 睡前 / 运动……
-            var out: [TagName] = [TagName(id: "11292", name: "Hi-Res")]
-            if let scene = groups.first(where: { $0.name.contains("场景") }) ?? groups.first {
-                out.append(contentsOf: scene.children)
+            Button { showMenu = true } label: {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(T.text)
+                    .frame(width: 46, height: 30)
+                    .contentShape(Rectangle())
             }
-            cats = out
+            .buttonStyle(.plain)
         }
     }
+
+    private func pick(_ t: PlazaTab) {
+        if !pins.contains(where: { $0.id == t.id }) {
+            pins.append(t)
+            savePins()
+        }
+        guard cat != t.id else { return }
+        cat = t.id
+        tiles = []
+        load()
+    }
+
+    // MARK: 固定 tab 的持久化
+
+    private func loadPins() {
+        if let d = pinsRaw.data(using: .utf8),
+           let v = try? JSONDecoder().decode([PlazaTab].self, from: d),
+           !v.isEmpty {
+            pins = v
+        } else {
+            pins = defPins
+        }
+        if !pins.contains(where: { $0.id == "0" }) {
+            pins.insert(PlazaTab(id: "0", name: "推荐"), at: 0)
+        }
+    }
+
+    private func savePins() {
+        if let d = try? JSONEncoder().encode(pins) {
+            pinsRaw = String(data: d, encoding: .utf8) ?? ""
+        }
+    }
+
+    // MARK: 数据（和飞牛一样走 top_playlist）
 
     private func load() {
         guard !loading else { return }
         loading = true
-        Api.shared.playlists(categoryId: cat, page: 1, size: 12) { list in
+        let c = cat
+        Api.shared.playlists(categoryId: c, page: 1, size: 12) { list in
             loading = false
+            guard c == cat else { return }
             tiles = list
         }
+    }
+}
+
+// MARK: - 分层菜单（点击切换分类，星标决定是否固定在顶部）
+
+struct PlazaMenuSheet: View {
+    var groups: [TagGroup]
+    @Binding var pins: [PlazaTab]
+    var current: String
+    var onPick: (PlazaTab) -> Void
+    var onChange: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section {
+                    row(PlazaTab(id: "0", name: "推荐"), locked: true)
+                } header: {
+                    Text("默认")
+                }
+
+                ForEach(groups) { g in
+                    Section {
+                        ForEach(g.children) { t in
+                            row(PlazaTab(id: t.id, name: t.name), locked: false)
+                        }
+                    } header: {
+                        Text(g.name)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("分层菜单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(_ tab: PlazaTab, locked: Bool) -> some View {
+        let pinned = pins.contains(where: { $0.id == tab.id })
+        return HStack(spacing: 10) {
+            Button {
+                onPick(tab)
+                dismiss()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(tab.name)
+                        .font(.system(size: 15))
+                        .foregroundColor(current == tab.id ? T.accent : T.text)
+                    if current == tab.id {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(T.accent)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                toggle(tab, locked: locked)
+            } label: {
+                Image(systemName: pinned ? "star.fill" : "star")
+                    .font(.system(size: 15))
+                    .foregroundColor(pinned ? T.accent : T.dim)
+                    .frame(width: 34, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    private func toggle(_ tab: PlazaTab, locked: Bool) {
+        guard !locked else { return }
+        if let i = pins.firstIndex(where: { $0.id == tab.id }) {
+            pins.remove(at: i)
+        } else {
+            pins.append(tab)
+        }
+        onChange()
     }
 }
 

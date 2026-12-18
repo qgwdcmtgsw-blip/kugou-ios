@@ -14,8 +14,8 @@ struct HomeView: View {
     @State private var banners: [BannerItem] = []
     @State private var page = 1
     @State private var loading = false
+    @State private var end = false
 
-    private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private let cols3 = [GridItem(.flexible(), spacing: 10),
                          GridItem(.flexible(), spacing: 10),
                          GridItem(.flexible(), spacing: 10)]
@@ -117,11 +117,6 @@ struct HomeView: View {
 
     private var entryGrid: some View {
         LazyVGrid(columns: cols3, spacing: 0) {
-            NavigationLink(destination: TagView()) {
-                GridEntry(icon: "square.grid.2x2", title: "分类")
-            }
-            .buttonStyle(.plain)
-
             Button { onTab(1) } label: {
                 GridEntry(icon: "chart.bar.fill", title: "排行榜")
             }
@@ -133,7 +128,7 @@ struct HomeView: View {
             .buttonStyle(.plain)
 
             NavigationLink(destination: AllPlaylistsView()) {
-                GridEntry(icon: "music.note.list", title: "歌单")
+                GridEntry(icon: "music.note.list", title: "歌单广场")
             }
             .buttonStyle(.plain)
 
@@ -233,10 +228,10 @@ struct HomeView: View {
                 .buttonStyle(.plain)
             }
 
-            LazyVGrid(columns: cols, spacing: 18) {
+            LazyVGrid(columns: cols3, spacing: 16) {
                 ForEach(tiles) { t in
                     NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
-                        TileCard(tile: t, showSub: true)
+                        PlazaCard(tile: t, showPlayCount: false, showSub: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -244,6 +239,17 @@ struct HomeView: View {
 
             if tiles.isEmpty {
                 Hint(text: loading ? "加载中…" : "没拉到歌单，下拉重试")
+            } else if !end {
+                Button { loadMorePlaylists() } label: {
+                    Text(loading ? "加载中…" : "加载更多")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(T.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(T.card, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(loading)
             }
         }
         .padding(.horizontal, 16)
@@ -267,9 +273,27 @@ struct HomeView: View {
     private func loadPlaylists() {
         guard !loading else { return }
         loading = true
+        page = 1
         Api.shared.playlists(categoryId: "0", page: 1, size: 12) { list in
             loading = false
             tiles = list
+            end = list.count < 12
+        }
+    }
+
+    private func loadMorePlaylists() {
+        guard !loading, !end else { return }
+        loading = true
+        let next = page + 1
+        Api.shared.playlists(categoryId: "0", page: next, size: 12) { list in
+            loading = false
+            page = next
+            end = list.count < 12
+            var seen = Set(tiles.map { $0.id })
+            for t in list where !seen.contains(t.id) {
+                tiles.append(t)
+                seen.insert(t.id)
+            }
         }
     }
 }

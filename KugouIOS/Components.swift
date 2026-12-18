@@ -24,9 +24,13 @@ struct TileCard: View {
     }
 }
 
-/// 歌单广场卡片（3 列）：方图 + 左下播放量 + 右下播放键 + 两行标题
+/// 歌单广场 / 首页编辑精选通用的 3 列方图卡片
 struct PlazaCard: View {
     let tile: Tile
+    /// 封面底部是否画「▶ 播放量」角标（首页编辑精选不画）
+    var showPlayCount: Bool = true
+    /// 标题下面是否再带一行副标题（只有首页要）
+    var showSub: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -34,26 +38,28 @@ struct PlazaCard: View {
                 .aspectRatio(1, contentMode: .fit)
                 .overlay(KCover(url: tile.cover, radius: 10))
                 .overlay(alignment: .bottom) {
-                    HStack(spacing: 3) {
-                        if tile.playCount > 0 {
+                    if showPlayCount {
+                        HStack(spacing: 3) {
+                            if tile.playCount > 0 {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 8, weight: .bold))
+                                Text(numText(tile.playCount))
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            Spacer(minLength: 0)
                             Image(systemName: "play.fill")
-                                .font(.system(size: 8, weight: .bold))
-                            Text(numText(tile.playCount))
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 10, weight: .bold))
                         }
-                        Spacer(minLength: 0)
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 10, weight: .bold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 7)
-                    .padding(.bottom, 6)
-                    .background(
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.0), Color.black.opacity(0.45)],
-                            startPoint: .top, endPoint: .bottom
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.bottom, 6)
+                        .background(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.0), Color.black.opacity(0.45)],
+                                startPoint: .top, endPoint: .bottom
+                            )
                         )
-                    )
+                    }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -63,6 +69,13 @@ struct PlazaCard: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if showSub && !tile.sub.isEmpty {
+                Text(tile.sub)
+                    .font(.system(size: 11))
+                    .foregroundColor(T.sub)
+                    .lineLimit(1)
+            }
         }
     }
 }

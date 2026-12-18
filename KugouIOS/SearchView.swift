@@ -281,13 +281,8 @@ struct SearchView: View {
             }
             .buttonStyle(.plain)
 
-            NavigationLink(destination: TagView()) {
-                GridEntry(icon: "square.grid.2x2", title: "分类")
-            }
-            .buttonStyle(.plain)
-
             NavigationLink(destination: AllPlaylistsView()) {
-                GridEntry(icon: "music.note.list", title: "歌单")
+                GridEntry(icon: "music.note.list", title: "歌单广场")
             }
             .buttonStyle(.plain)
 
