@@ -16,6 +16,10 @@ enum CommentTarget {
 struct CommentsView: View {
     let target: CommentTarget
     var onClose: (() -> Void)? = nil
+    /// nil = 跟随 App 主题（T.* 动态色）；true/false = 显式浅 / 深（播放页里被强制深色时用）
+    var light: Bool? = nil
+    /// 贴到屏幕底部时，额外留出安全区高度，避免被 home 条压住
+    var bottomInset: CGFloat = 0
 
     @State private var items: [CommentItem] = []
     @State private var count = 0
@@ -24,10 +28,37 @@ struct CommentsView: View {
     @State private var end = false
     @State private var loaded = false
 
+    // MARK: 配色（不给 light 就沿用全局动态色）
+
+    private var bg: Color {
+        if let l = light { return l ? Color(hex: 0xF4F6F8) : Color(hex: 0x0E1013) }
+        return T.bg
+    }
+    private var txt: Color {
+        if let l = light { return l ? Color(hex: 0x121620) : Color(hex: 0xF2F4F8) }
+        return T.text
+    }
+    private var dim: Color {
+        if let l = light { return l ? Color(hex: 0x64708A) : Color(hex: 0x9AA5BA) }
+        return T.dim
+    }
+    private var sub: Color {
+        if let l = light { return l ? Color(hex: 0x8A93A6) : Color(hex: 0x7C8798) }
+        return T.sub
+    }
+    private var fill: Color {
+        if let l = light { return l ? Color(hex: 0xEDF1F5) : Color(hex: 0x232932) }
+        return T.fill
+    }
+    private var line: Color {
+        if let l = light { return l ? Color(hex: 0xE6EAF0) : Color(hex: 0x262C36) }
+        return T.line
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().background(T.line)
+            Divider().background(line)
             if items.isEmpty {
                 Hint(text: loading ? "加载中…" : "还没有人评论")
                 Spacer(minLength: 0)
@@ -36,7 +67,7 @@ struct CommentsView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(items) { c in
                             row(c)
-                            Divider().background(T.line).padding(.leading, 58)
+                            Divider().background(line).padding(.leading, 58)
                         }
                         if !end {
                             Button {
@@ -52,30 +83,30 @@ struct CommentsView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 24 + bottomInset)
                 }
             }
         }
-        .background(T.bg.ignoresSafeArea())
+        .background(bg.ignoresSafeArea())
         .onAppear { if !loaded { load() } }
     }
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text("评论").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
+            Text("评论").font(.system(size: 15, weight: .semibold)).foregroundColor(txt)
             if count > 0 {
                 Text(numText(count))
                     .font(.system(size: 11))
-                    .foregroundColor(T.sub)
+                    .foregroundColor(sub)
                     .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(T.fill, in: Capsule())
+                    .background(fill, in: Capsule())
             }
             Spacer()
             if let close = onClose {
                 Button { close() } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(T.dim)
+                        .foregroundColor(dim)
                         .frame(width: 32, height: 32)
                 }
                 .buttonStyle(.plain)
@@ -92,7 +123,7 @@ struct CommentsView: View {
                 HStack(spacing: 6) {
                     Text(c.user.isEmpty ? "酷狗用户" : c.user)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(T.dim)
+                        .foregroundColor(dim)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     if !c.likes.isEmpty {
@@ -100,15 +131,15 @@ struct CommentsView: View {
                             Image(systemName: "heart").font(.system(size: 10))
                             Text(c.likes).font(.system(size: 10))
                         }
-                        .foregroundColor(T.sub)
+                        .foregroundColor(sub)
                     }
                 }
                 Text(c.content)
                     .font(.system(size: 14))
-                    .foregroundColor(T.text)
+                    .foregroundColor(txt)
                     .fixedSize(horizontal: false, vertical: true)
                 if !c.time.isEmpty {
-                    Text(c.time).font(.system(size: 10)).foregroundColor(T.sub)
+                    Text(c.time).font(.system(size: 10)).foregroundColor(sub)
                 }
             }
         }

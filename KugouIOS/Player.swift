@@ -474,12 +474,14 @@ struct PlayerView: View {
                 ZStack(alignment: .bottom) {
                     Color.black.opacity(0.45)
                         .onTapGesture { player.showComments = false }
+                    // 左右和底部都铺到屏幕边，只有上面两个角是圆的；配色跟 App 主题走
                     CommentsView(target: .music(player.current?.albumAudioId ?? ""),
-                                 onClose: { player.showComments = false })
+                                 onClose: { player.showComments = false },
+                                 light: panelIsLight,
+                                 bottomInset: max(bi - 8, 0))
                         .frame(height: h * 0.64)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, bi + 8)
+                        .clipShape(TopRoundedShape(radius: 20))
+                        .environment(\.colorScheme, panelIsLight ? .light : .dark)
                 }
             }
         }
