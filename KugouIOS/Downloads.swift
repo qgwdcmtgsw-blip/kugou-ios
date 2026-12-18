@@ -130,9 +130,10 @@ struct DownloadsView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            .padding(.leading, 22)
+                            .padding(.trailing, 10)
                         }
                     }
-                    .padding(.horizontal, 8)
                 }
             }
             .padding(.top, 8)

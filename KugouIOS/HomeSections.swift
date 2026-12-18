@@ -107,11 +107,11 @@ struct RecentView: View {
                     let list = store.recent
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                         SongRow(song: s, index: i, songs: list)
-                        Divider().background(T.line).padding(.leading, 76)
+                            .padding(.leading, 22)
+                            .padding(.trailing, 16)
                     }
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.bottom, 96)
         }
         .background(T.bg.ignoresSafeArea())
@@ -149,7 +149,8 @@ struct NewSongsView: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
                     SongRow(song: s, index: i, songs: songs)
-                    Divider().background(T.line).padding(.leading, 76)
+                        .padding(.leading, 22)
+                        .padding(.trailing, 16)
                 }
                 if !songs.isEmpty, !end {
                     Button { page += 1; load() } label: {
@@ -161,7 +162,6 @@ struct NewSongsView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
             if songs.isEmpty { Hint(text: loading ? "加载中…" : "没拉到新歌") }
         }
         .background(T.bg.ignoresSafeArea())

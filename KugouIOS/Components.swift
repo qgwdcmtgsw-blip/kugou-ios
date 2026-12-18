@@ -45,19 +45,20 @@ struct SongRow: View {
                     .font(.system(size: 21))
                     .foregroundColor(selected ? T.accent : T.sub.opacity(0.5))
                     .frame(width: 24)
-            } else if !large {
-                // 小行保留一个固定宽度的喇叭槽，正在播放时才显示图标，避免文字左右跳
-                ZStack {
-                    if playing {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(T.accent)
-                    }
-                }
-                .frame(width: 14)
             }
 
-            KCover(url: song.cover, size: large ? 56 : 44, radius: large ? 8 : 8)
+            KCover(url: song.cover, size: large ? 56 : 44, radius: 8)
+                .overlay {
+                    if playing && !selecting {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.black.opacity(0.38))
+                            .overlay(
+                                Image(systemName: "waveform")
+                                    .font(.system(size: large ? 18 : 15, weight: .semibold))
+                                    .foregroundColor(.white)
+                            )
+                    }
+                }
 
             VStack(alignment: .leading, spacing: large ? 3 : 2) {
                 Text(song.name)

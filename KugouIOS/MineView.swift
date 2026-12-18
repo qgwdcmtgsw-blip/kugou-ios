@@ -253,12 +253,12 @@ struct FavoritesView: View {
                     } else {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                             SongRow(song: s, index: i, songs: list)
-                            Divider().background(T.line).padding(.leading, 76)
+                                .padding(.leading, 22)
+                                .padding(.trailing, 16)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.bottom, 96)
         }
         .background(T.bg.ignoresSafeArea())
@@ -368,7 +368,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.9").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.10").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

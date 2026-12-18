@@ -64,10 +64,10 @@ struct ArtistView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
                             SongRow(song: s, index: i, songs: songs, source: artist.name)
-                            Divider().background(T.line).padding(.leading, 76)
+                                .padding(.leading, 22)
+                                .padding(.trailing, 16)
                         }
                     }
-                    .padding(.horizontal, 16)
                     if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲") }
                 } else {
                     LazyVGrid(columns: cols, spacing: 18) {
@@ -160,10 +160,10 @@ struct AlbumView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
                         SongRow(song: s, index: i, songs: songs, source: info.name)
-                        Divider().background(T.line).padding(.leading, 76)
+                            .padding(.leading, 22)
+                            .padding(.trailing, 16)
                     }
                 }
-                .padding(.horizontal, 16)
                 if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲") }
             }
             .padding(.bottom, 96)
