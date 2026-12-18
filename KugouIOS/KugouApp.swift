@@ -45,7 +45,7 @@ struct RootView: View {
                     .padding(.bottom, 54)
             }
         }
-        .sheet(isPresented: $player.showFull) { PlayerView() }
+        .fullScreenCover(isPresented: $player.showFull) { PlayerView() }
         .onAppear {
             if !store.loggedIn { showLogin = true }
         }

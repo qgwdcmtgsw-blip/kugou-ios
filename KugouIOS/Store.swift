@@ -31,6 +31,10 @@ final class Store: ObservableObject {
         didSet { d.set(searchHistory, forKey: "searchHistory") }
     }
 
+    @Published var recent: [Song] {
+        didSet { d.set(Store.encodeSongs(recent), forKey: "recentSongs") }
+    }
+
     var loggedIn: Bool { !cookie.isEmpty && !userId.isEmpty }
 
     private init() {
@@ -42,7 +46,28 @@ final class Store: ObservableObject {
         quality = d.string(forKey: "quality") ?? "auto"
         favHashes = d.stringArray(forKey: "favHashes") ?? []
         searchHistory = d.stringArray(forKey: "searchHistory") ?? []
+        recent = Store.decodeSongs(d.string(forKey: "recentSongs") ?? "")
     }
+
+    private static func encodeSongs(_ list: [Song]) -> String {
+        guard let data = try? JSONEncoder().encode(list) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private static func decodeSongs(_ s: String) -> [Song] {
+        guard let data = s.data(using: .utf8),
+              let list = try? JSONDecoder().decode([Song].self, from: data) else { return [] }
+        return list
+    }
+
+    /// 播放时记一笔，最多留 50 首
+    func addRecent(_ s: Song) {
+        var list = recent.filter { $0.hash != s.hash }
+        list.insert(s, at: 0)
+        recent = Array(list.prefix(50))
+    }
+
+    func clearRecent() { recent = [] }
 
     func isFav(_ hash: String) -> Bool { favHashes.contains(hash) }
 

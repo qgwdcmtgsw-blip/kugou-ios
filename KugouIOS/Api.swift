@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - 数据模型
 
-struct Song: Identifiable, Equatable {
+struct Song: Identifiable, Equatable, Codable {
     var hash: String
     var name: String
     var singer: String
@@ -477,10 +477,21 @@ final class Api {
             }
             let id = sval(first, "id", "lyric_id")
             let key = sval(first, "accesskey", "access_key")
-            self.get("/lyric", ["id": id, "accesskey": key, "fmt": "lrc", "decode": "true"]) { b in
-                if let l = b?["lrc"] as? String { cb(l) } else { cb("") }
+            self.get("/lyric", ["id": id, "accesskey": key, "fmt": "lrc"]) { b in
+                var text = (b?["lyric"] as? String) ?? (b?["lrc"] as? String) ?? ""
+                if text.isEmpty, let c = b?["content"] as? String {
+                    text = c.contains("[") ? c : self.decodeB64(c)
+                }
+                cb(text)
             }
         }
+    }
+
+    /// 歌词接口返回的 content 是 base64，解出来是 LRC 文本
+    private func decodeB64(_ s: String) -> String {
+        let t = s.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: "\r", with: "")
+        guard let d = Data(base64Encoded: t, options: .ignoreUnknownCharacters) else { return "" }
+        return String(data: d, encoding: .utf8) ?? ""
     }
 
     // MARK: 映射

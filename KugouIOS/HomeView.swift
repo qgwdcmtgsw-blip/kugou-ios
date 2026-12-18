@@ -19,6 +19,10 @@ struct HomeView: View {
                             HStack {
                                 Text("每日推荐").font(.system(size: 16, weight: .bold)).foregroundColor(T.text)
                                 Spacer()
+                                NavigationLink(destination: DailyView()) {
+                                    Text("全部").font(.system(size: 12)).foregroundColor(T.dim)
+                                }
+                                .buttonStyle(.plain)
                                 Button { player.play(daily, at: 0) } label: {
                                     HStack(spacing: 4) {
                                         Image(systemName: "play.fill").font(.system(size: 10))
@@ -96,6 +100,49 @@ struct HomeView: View {
             for t in list where !seen.contains(t.id) {
                 tiles.append(t)
                 seen.insert(t.id)
+            }
+        }
+    }
+}
+
+
+// MARK: - 每日推荐完整列表
+
+struct DailyView: View {
+    @EnvironmentObject var player: Player
+    @State private var songs: [Song] = []
+    @State private var loading = true
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
+                    SongRow(song: s, index: i, songs: songs)
+                    Divider().background(T.line).padding(.leading, 76)
+                }
+            }
+            .padding(.horizontal, 16)
+            if songs.isEmpty {
+                Hint(text: loading ? "加载中…" : "没拉到每日推荐，登录后再试")
+            }
+        }
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle("每日推荐")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { player.play(songs, at: 0) } label: {
+                    Image(systemName: "play.fill").foregroundColor(T.accent)
+                }
+                .disabled(songs.isEmpty)
+            }
+        }
+        .onAppear {
+            if songs.isEmpty {
+                Api.shared.everyday { list in
+                    songs = list
+                    loading = false
+                }
             }
         }
     }

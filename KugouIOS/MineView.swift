@@ -16,6 +16,7 @@ struct MineView: View {
                     hero
                     statRow
                     mineBlock
+                    recentBlock
                     actionBlock
                 }
                 .padding(.horizontal, 16)
@@ -111,6 +112,33 @@ struct MineView: View {
                         .buttonStyle(.plain)
                     }
                 }
+            }
+        }
+    }
+
+    private var recentBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("最近播放").font(.system(size: 15, weight: .bold)).foregroundColor(T.text)
+                Spacer()
+                if !store.recent.isEmpty {
+                    Button { store.clearRecent() } label: {
+                        Text("清空").font(.system(size: 12)).foregroundColor(T.dim)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if store.recent.isEmpty {
+                Hint(text: "放过歌之后这里会有记录")
+            } else {
+                let list = Array(store.recent.prefix(8))
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                        SongRow(song: s, index: i, songs: list)
+                    }
+                }
+                .padding(10)
+                .kCard(14)
             }
         }
     }
@@ -224,7 +252,7 @@ struct AboutView: View {
                 Text("酷狗 iOS 客户端").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.2.0").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.2.1").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

@@ -81,6 +81,7 @@ final class Player: ObservableObject {
     private func load() {
         let song = queue[index]
         current = song
+        Store.shared.addRecent(song)
         loading = true
         progress = 0
         currentTime = 0
