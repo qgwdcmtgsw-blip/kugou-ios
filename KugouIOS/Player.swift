@@ -438,8 +438,9 @@ struct PlayerView: View {
             VStack(spacing: 0) {
                 topBar
                 TabView(selection: $page) {
-                    PlayerCoverPage().tag(0)
+                    PlayerCoverPage(page: $page).tag(0)
                     PlayerLyricPage().tag(1)
+                    relatedPage(w: w).tag(2)
                 }
                 .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
                 PlayerBottomBar(page: $page)
@@ -453,10 +454,9 @@ struct PlayerView: View {
                     Color.black.opacity(0.45)
                         .onTapGesture { player.showQueue = false }
                     QueuePanel(light: panelIsLight, onClose: { player.showQueue = false })
-                        .frame(height: h * 0.66)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, bi + 8)
+                        .frame(height: h * 0.68)
+                        .clipShape(TopRoundedShape(radius: 20))
+                        .padding(.bottom, 0)
                         .environment(\.colorScheme, panelIsLight ? .light : .dark)
                 }
             }
@@ -487,11 +487,32 @@ struct PlayerView: View {
         .frame(width: w, height: h)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
-        .fullScreenCover(isPresented: $player.showRelated) {
-            PlayerRelatedView(art: art)
-        }
         .onAppear { loadArt() }
         .onChange(of: player.current?.hash) { _ in loadArt() }
+    }
+
+    /// 第三屏：歌曲相关。右侧满高卡片，左边留 100pt 露出歌词页的右边缘
+    private func relatedPage(w: CGFloat) -> some View {
+        let side: CGFloat = 100
+        return ZStack(alignment: .trailing) {
+            // 左边露出的那条：歌词页右边缘切片，不可交互
+            PlayerLyricPage()
+                .frame(width: w)
+                .frame(width: side, alignment: .trailing)
+                .clipped()
+                .overlay(Color.black.opacity(0.22))
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.10))
+                        .frame(width: 0.6)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .allowsHitTesting(false)
+
+            PlayerRelatedView()
+                .frame(width: w - side)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// 播放页本身永远是深色（封面打底），但队列浮层要跟 App 主题走
@@ -640,7 +661,7 @@ struct PlayerView: View {
     private var topBar: some View {
         ZStack {
             HStack(spacing: 6) {
-                ForEach(0..<2, id: \.self) { i in
+                ForEach(0..<3, id: \.self) { i in
                     Circle()
                         .fill(page == i ? Color.white : Color.white.opacity(0.40))
                         .frame(width: page == i ? 7 : 5, height: page == i ? 7 : 5)
@@ -676,7 +697,9 @@ struct PlayerView: View {
 
                     Menu {
                         if let s = player.current {
-                            Button { player.showRelated = true } label: {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) { page = 2 }
+                            } label: {
                                 Label("歌曲相关", systemImage: "info.circle")
                             }
                             Button { DL.shared.download(s) } label: {
@@ -738,7 +761,17 @@ struct PlayerBottomBar: View {
 
     private var iconRow: some View {
         HStack {
-            iconButton("textformat.size", "词") { page = 1 }
+            // 原来这里是「词」按钮，现在改成歌词设置入口（Aa）
+            Button { player.showLyricSettings = true } label: {
+                Text("Aa")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.88))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
             iconButton("arrow.down.circle", nil) {
                 if let s = player.current { DL.shared.download(s) }
             }
@@ -758,7 +791,9 @@ struct PlayerBottomBar: View {
                     Button { UIPasteboard.general.string = "\(s.name) - \(s.singer)" } label: {
                         Label("复制歌名", systemImage: "doc.on.doc")
                     }
-                    Button { player.showRelated = true } label: {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { page = 2 }
+                    } label: {
                         Label("歌曲相关", systemImage: "info.circle")
                     }
                 }
@@ -909,6 +944,7 @@ struct PlayerBottomBar: View {
 
 struct PlayerCoverPage: View {
     @ObservedObject var player = Player.shared
+    @Binding var page: Int
 
     private var cur: Int {
         player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
@@ -946,6 +982,8 @@ struct PlayerCoverPage: View {
             }
             .padding(.horizontal, 34)
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture { page = 1 }
 
             Color.clear.frame(height: 34)
 
@@ -969,7 +1007,7 @@ struct PlayerCoverPage: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 14)
                 .contentShape(Rectangle())
-                .onTapGesture { player.showRelated = true }
+                .onTapGesture { page = 2 }
             }
         }
     }
@@ -1035,40 +1073,23 @@ struct PlayerLyricPage: View {
     }
 
     private var header: some View {
-        ZStack {
-            VStack(spacing: 7) {
-                Text(player.current?.name ?? "青岑音乐")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                HStack(spacing: 7) {
-                    Text(player.current?.singer ?? "")
-                        .font(.system(size: 13))
-                        .foregroundColor(.white.opacity(0.70))
-                        .lineLimit(1)
-                    PlayerChip(text: "关注")
-                    PlayerChip(text: "标准")
-                    PlayerChip(text: "3D丽音")
-                }
+        VStack(spacing: 7) {
+            Text(player.current?.name ?? "青岑音乐")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(.white)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 7) {
+                Text(player.current?.singer ?? "")
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.70))
+                    .lineLimit(1)
+                PlayerChip(text: "关注")
+                PlayerChip(text: "标准")
+                PlayerChip(text: "3D丽音")
             }
-            .padding(.horizontal, 62)
-
-            HStack {
-                Spacer()
-                Button { player.showLyricSettings = true } label: {
-                    Text("Aa")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
-                        .frame(width: 34, height: 28)
-                        .background(Color.white.opacity(0.14),
-                                    in: Capsule())
-                        .overlay(Capsule().stroke(Color.white.opacity(0.20), lineWidth: 0.8))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.trailing, 18)
         }
+        .padding(.horizontal, 24)
         .padding(.top, 8)
         .padding(.bottom, 12)
     }
@@ -1281,9 +1302,6 @@ struct LyricSettingsPanel: View {
 struct PlayerRelatedView: View {
     @ObservedObject var player = Player.shared
     @EnvironmentObject private var store: Store
-    @Environment(\.dismiss) private var dismiss
-    /// 播放页算好的封面，拿来当这页的模糊底
-    var art: UIImage?
 
     @State private var mvTarget: MvItem?
     @State private var album: Album?
@@ -1294,103 +1312,54 @@ struct PlayerRelatedView: View {
     @State private var loadedHash = ""
     @State private var introOpen = false
 
-    private var insets: (top: CGFloat, bottom: CGFloat) {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let win = scene?.windows.first { $0.isKeyWindow }
-        let ins = win?.safeAreaInsets ?? UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0)
-        return (ins.top, ins.bottom)
-    }
-
     var body: some View {
-        let w = UIScreen.main.bounds.width
-        let h = UIScreen.main.bounds.height
-        let ti = insets.top
-        let bi = insets.bottom
+        VStack(spacing: 0) {
+            Text("歌曲相关")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
 
-        ZStack(alignment: .top) {
-            background
-                .frame(width: w, height: h)
-
-            VStack(spacing: 0) {
-                topBar
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 12) {
-                        if let s = player.current {
-                            infoCard(s)
-                            if let r = rank, !r.rows.isEmpty { rankCard(r) }
-                            if !similarSongs.isEmpty {
-                                songCard("相似歌曲", similarSongs.count, similarSongs)
-                            }
-                            if !versions.isEmpty {
-                                songCard("更多版本", versions.count, versions)
-                            }
-                            if !mvs.isEmpty { mvCard }
-                            AudioParamCard()
-                        } else {
-                            Text("还没在放歌")
-                                .font(.system(size: 13))
-                                .foregroundColor(.white.opacity(0.5))
-                                .padding(.top, 60)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 12) {
+                    if let s = player.current {
+                        infoCard(s)
+                        if let r = rank, !r.rows.isEmpty { rankCard(r) }
+                        if !similarSongs.isEmpty {
+                            songCard("相似歌曲", similarSongs.count, similarSongs)
                         }
+                        if !versions.isEmpty {
+                            songCard("更多版本", versions.count, versions)
+                        }
+                        if !mvs.isEmpty { mvCard }
+                        AudioParamCard()
+                    } else {
+                        Text("还没在放歌")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.5))
+                            .padding(.top, 60)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
-                    .padding(.bottom, bi + 20)
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 14)
+                .padding(.bottom, 24)
             }
-            .padding(.top, ti)
-            .frame(width: w, height: h, alignment: .top)
+            .background(Color(hex: 0x14161C).opacity(0.97),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.white.opacity(0.06), lineWidth: 0.8)
+            )
+            .padding(.trailing, 8)
+            .padding(.bottom, 6)
         }
-        .frame(width: w, height: h)
-        .ignoresSafeArea()
-        .background(Color(hex: 0x0C0E12))
-        .preferredColorScheme(.dark)
         .fullScreenCover(item: $mvTarget) { mv in
             MvView(mv: mv)
         }
         .onAppear { load() }
         .onChange(of: player.current?.hash) { _ in load() }
-    }
-
-    /// 封面糊底 + 深色罩，跟播放页同一套色系
-    private var background: some View {
-        ZStack {
-            Color(hex: 0x0C0E12)
-            if let ui = art {
-                Image(uiImage: ui)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: 45)
-                    .overlay(Color(hex: 0x0C0E12).opacity(0.74))
-            } else {
-                LinearGradient(colors: [Color(hex: 0x1C2530), Color(hex: 0x120F14)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-        }
-        .clipped()
-    }
-
-    private var topBar: some View {
-        ZStack {
-            Text("歌曲相关")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(.white)
-
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 4)
     }
 
     /// 相似歌曲要剔掉已经在「更多版本」里的同名版本
@@ -1868,7 +1837,7 @@ struct QueuePanel: View {
                         emptyText("队列是空的，去挑首歌唱").padding(.top, 24)
                     }
                 }
-                .padding(.bottom, 96)
+                .padding(.bottom, 112)
             }
             .onReceive(player.$focusToken) { _ in
                 guard !player.queueSongs.isEmpty else { return }
@@ -2004,7 +1973,7 @@ struct QueuePanel: View {
                 }
             }
             .padding(.top, 10)
-            .padding(.bottom, 96)
+            .padding(.bottom, 112)
         }
     }
 
@@ -2027,7 +1996,7 @@ struct QueuePanel: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 70)
-            .padding(.bottom, 96)
+            .padding(.bottom, 112)
         }
     }
 
@@ -2062,7 +2031,7 @@ struct QueuePanel: View {
         )
         .shadow(color: Color.black.opacity(light ? 0.10 : 0.38), radius: 14, x: 0, y: 6)
         .padding(.horizontal, 34)
-        .padding(.bottom, 16)
+        .padding(.bottom, 30)
     }
 
     private var repeatIcon: String {
@@ -2094,5 +2063,25 @@ struct QueuePanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 只有上面两个角是圆的形状（播放队列浮层铺满屏幕底部时用）
+struct TopRoundedShape: Shape {
+    var radius: CGFloat = 20
+
+    func path(in rect: CGRect) -> Path {
+        let r = min(radius, min(rect.width, rect.height) / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        p.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY),
+                       control: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r),
+                       control: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.closeSubpath()
+        return p
     }
 }
