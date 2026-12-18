@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - 首页英雄图（轮播）
 
@@ -275,6 +276,7 @@ struct AllPlaylistsView: View {
     @State private var tiles: [Tile] = []
     @State private var groups: [TagGroup] = []
     @State private var cat = "0"
+    @State private var curName = "推荐"
     @State private var loading = false
     @State private var loadedOnce = false
     @State private var showMenu = false
@@ -329,13 +331,19 @@ struct AllPlaylistsView: View {
         }
     }
 
-    // MARK: 顶部 tab 行（选中/固定的分类在这里，最右是分层菜单）
+    // MARK: 顶部 tab 行（「我的分类」在这里，最右是「所有分类」入口）
+
+    private var shownTabs: [PlazaTab] {
+        if pins.contains(where: { $0.id == cat }) { return pins }
+        // 从「所有分类」里临时选了一个没收藏的分类：只在顶部临时高亮，不进「我的分类」
+        return pins + [PlazaTab(id: cat, name: curName)]
+    }
 
     private var tabBar: some View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
-                    ForEach(pins) { t in
+                    ForEach(shownTabs) { t in
                         Button { pick(t) } label: {
                             Text(t.name)
                                 .font(.system(size: 16, weight: cat == t.id ? .semibold : .regular))
@@ -362,10 +370,7 @@ struct AllPlaylistsView: View {
     }
 
     private func pick(_ t: PlazaTab) {
-        if !pins.contains(where: { $0.id == t.id }) {
-            pins.append(t)
-            savePins()
-        }
+        curName = t.name
         guard cat != t.id else { return }
         cat = t.id
         tiles = []
@@ -407,7 +412,7 @@ struct AllPlaylistsView: View {
     }
 }
 
-// MARK: - 分层菜单（点击切换分类，星标决定是否固定在顶部）
+// MARK: - 所有分类（「我的分类」可增删排序 + 大分类下的全部子分类）
 
 struct PlazaMenuSheet: View {
     var groups: [TagGroup]
@@ -417,80 +422,244 @@ struct PlazaMenuSheet: View {
     var onChange: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+    @State private var groupIdx = 0
+    @State private var dragging: PlazaTab?
+
+    private let cols3 = [GridItem(.flexible(), spacing: 10),
+                         GridItem(.flexible(), spacing: 10),
+                         GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
         NavigationView {
-            List {
-                Section {
-                    row(PlazaTab(id: "0", name: "推荐"), locked: true)
-                } header: {
-                    Text("默认")
-                }
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    myPins
 
-                ForEach(groups) { g in
-                    Section {
-                        ForEach(g.children) { t in
-                            row(PlazaTab(id: t.id, name: t.name), locked: false)
-                        }
-                    } header: {
-                        Text(g.name)
-                    }
+                    groupTabs
+                    kids
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 40)
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("分层菜单")
+            .background(T.bg.ignoresSafeArea())
+            .navigationTitle("所有分类")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完成") { dismiss() }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(T.text)
+                    }
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 
-    private func row(_ tab: PlazaTab, locked: Bool) -> some View {
-        let pinned = pins.contains(where: { $0.id == tab.id })
-        return HStack(spacing: 10) {
+    // MARK: 标题行：我的分类 + 编辑/完成
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("我的分类")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(T.text)
+            Text(editing ? "长按拖动排序" : "点击进入，长按编辑")
+                .font(.system(size: 12))
+                .foregroundColor(T.sub)
+            Spacer(minLength: 0)
             Button {
-                onPick(tab)
-                dismiss()
+                withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() }
             } label: {
-                HStack(spacing: 6) {
-                    Text(tab.name)
-                        .font(.system(size: 15))
-                        .foregroundColor(current == tab.id ? T.accent : T.text)
-                    if current == tab.id {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(T.accent)
+                if editing {
+                    Text("完成")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(T.accent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
+                        .overlay(Capsule().stroke(T.accent, lineWidth: 1))
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.and.pencil").font(.system(size: 12))
+                        Text("编辑").font(.system(size: 13, weight: .medium))
                     }
-                    Spacer(minLength: 0)
+                    .foregroundColor(T.text)
                 }
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            Button {
-                toggle(tab, locked: locked)
-            } label: {
-                Image(systemName: pinned ? "star.fill" : "star")
-                    .font(.system(size: 15))
-                    .foregroundColor(pinned ? T.accent : T.dim)
-                    .frame(width: 34, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
         }
     }
 
-    private func toggle(_ tab: PlazaTab, locked: Bool) {
-        guard !locked else { return }
-        if let i = pins.firstIndex(where: { $0.id == tab.id }) {
-            pins.remove(at: i)
-        } else {
-            pins.append(tab)
+    // MARK: 我的分类（= 歌单广场顶部 tab，可拖动排序 / 减号移除）
+
+    private var myPins: some View {
+        LazyVGrid(columns: cols3, spacing: 12) {
+            ForEach(pins) { t in
+                pinCell(t)
+            }
         }
+    }
+
+    @ViewBuilder
+    private func pinCell(_ t: PlazaTab) -> some View {
+        let content = HStack(spacing: 5) {
+            Text(t.name)
+                .font(.system(size: 15))
+                .foregroundColor(editing ? T.sub : T.text)
+                .lineLimit(1)
+            if editing && t.id != "0" {
+                Button { removePin(t) } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(T.sub)
+                        .frame(width: 26, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 48)
+        .background(T.fill, in: Capsule())
+        .contentShape(Capsule())
+
+        if editing {
+            content
+                .onDrag {
+                    dragging = t
+                    return NSItemProvider(object: t.id as NSString)
+                }
+                .onDrop(of: [UTType.text],
+                        delegate: PinDropDelegate(item: t, pins: $pins,
+                                                  dragging: $dragging, onEnd: onChange))
+                .opacity(dragging?.id == t.id ? 0.45 : 1)
+        } else {
+            Button {
+                onPick(t)
+                dismiss()
+            } label: {
+                content
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: 大分类 tab
+
+    private var groupTabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 22) {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) { groupIdx = i }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Text(g.name)
+                                .font(.system(size: 16, weight: groupIdx == i ? .semibold : .regular))
+                                .foregroundColor(groupIdx == i ? T.text : T.sub)
+                            Circle()
+                                .fill(groupIdx == i ? T.accent : Color.clear)
+                                .frame(width: 5, height: 5)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    // MARK: 当前大分类下的子分类
+
+    private var kids: some View {
+        let kids = groupIdx < groups.count ? groups[groupIdx].children : []
+        return Group {
+            if kids.isEmpty {
+                Hint(text: "这个分类下面还没有小分类")
+            } else {
+                LazyVGrid(columns: cols3, spacing: 12) {
+                    ForEach(kids) { t in
+                        kidCell(t)
+                    }
+                }
+            }
+        }
+    }
+
+    private func kidCell(_ t: TagName) -> some View {
+        let tab = PlazaTab(id: t.id, name: t.name)
+        let pinned = pins.contains(where: { $0.id == tab.id })
+        return Button {
+            if editing {
+                togglePin(tab)
+            } else {
+                onPick(tab)
+                dismiss()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(t.name)
+                    .font(.system(size: 15))
+                    .foregroundColor(T.text)
+                    .lineLimit(1)
+                if editing {
+                    Image(systemName: pinned ? "minus" : "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(T.sub)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background(T.fill, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 增删
+
+    private func togglePin(_ tab: PlazaTab) {
+        if pins.contains(where: { $0.id == tab.id }) {
+            removePin(tab)
+        } else {
+            withAnimation { pins.append(tab) }
+            onChange()
+        }
+    }
+
+    private func removePin(_ tab: PlazaTab) {
+        guard tab.id != "0", let i = pins.firstIndex(where: { $0.id == tab.id }) else { return }
+        withAnimation { pins.remove(at: i) }
         onChange()
+    }
+}
+
+/// 「我的分类」长按拖动排序
+struct PinDropDelegate: DropDelegate {
+    let item: PlazaTab
+    @Binding var pins: [PlazaTab]
+    @Binding var dragging: PlazaTab?
+    var onEnd: () -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let drag = dragging, drag.id != item.id,
+              let from = pins.firstIndex(where: { $0.id == drag.id }),
+              let to = pins.firstIndex(where: { $0.id == item.id }) else { return }
+        withAnimation {
+            pins.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        onEnd()
+        return true
     }
 }
 
