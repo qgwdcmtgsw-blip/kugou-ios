@@ -86,6 +86,28 @@ final class Player: ObservableObject {
         load()
     }
 
+    /// 追加到队列末尾（队列空就直接开播）
+    func enqueue(_ songs: [Song]) {
+        guard !songs.isEmpty else { return }
+        let add = songs.map { Store.normalized($0) }
+        if queue.isEmpty {
+            play(add, at: 0, from: "播放队列")
+            return
+        }
+        queue.append(contentsOf: add)
+    }
+
+    /// 插到当前播放的下一首
+    func playNext(_ songs: [Song]) {
+        guard !songs.isEmpty else { return }
+        let add = songs.map { Store.normalized($0) }
+        if queue.isEmpty {
+            play(add, at: 0, from: "播放队列")
+            return
+        }
+        queue.insert(contentsOf: add, at: min(index + 1, queue.count))
+    }
+
     private func load() {
         let song = queue[index]
         current = song

@@ -19,6 +19,10 @@ struct PlaylistView: View {
     @State private var similar: [Tile] = []
     @State private var followed = false
     @State private var reversed = false
+    /// 多选模式
+    @State private var selecting = false
+    @State private var picked: Set<String> = []
+    @State private var showFavDone = false
 
     @Environment(\.dismiss) private var dismiss
     @State private var countY: CGFloat = 9999
@@ -27,6 +31,9 @@ struct PlaylistView: View {
     private var pinned: Bool { countY < safeTop + topRowH }
 
     private var list: [Song] { reversed ? Array(songs.reversed()) : songs }
+    private var totalCount: Int { total > 0 ? total : songs.count }
+    private var pickedSongs: [Song] { songs.filter { picked.contains($0.hash) } }
+    private var allPicked: Bool { !songs.isEmpty && picked.count >= songs.count }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -36,8 +43,18 @@ struct PlaylistView: View {
                 infoBlock
                 LazyVStack(spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                        SongRow(song: s, index: i, songs: list, source: title, large: true)
-                        Divider().background(T.line).padding(.leading, 86)
+                        SongRow(
+                            song: s,
+                            index: i,
+                            songs: list,
+                            source: title,
+                            large: true,
+                            selecting: selecting,
+                            selected: picked.contains(s.hash),
+                            onToggleSelect: { togglePick(s.hash) }
+                        )
+                        .padding(.leading, 22)
+                        .padding(.trailing, 16)
                     }
                     if !end && !songs.isEmpty {
                         Button {
@@ -54,8 +71,8 @@ struct PlaylistView: View {
                     }
                     if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲，返回重进试试") }
                 }
-                if !comments.isEmpty { commentBlock }
                 if !similar.isEmpty { similarBlock }
+                if !comments.isEmpty { commentBlock }
             }
             .padding(.bottom, 110)
         }
@@ -65,49 +82,148 @@ struct PlaylistView: View {
         .onPreferenceChange(CountYKey.self) { countY = $0 }
         topBar
         }
+        .overlay(alignment: .bottom) {
+            if selecting { actionBar.transition(.move(edge: .bottom)) }
+        }
         .navigationBarHidden(true)
+        .animation(.easeInOut(duration: 0.18), value: selecting)
+        .alert("已加入「我喜欢」", isPresented: $showFavDone) {
+            Button("好", role: .cancel) {}
+        }
         .onAppear {
             if songs.isEmpty { load() }
             if let w = UIApplication.shared.windows.first { safeTop = w.safeAreaInsets.top }
         }
     }
 
+    // MARK: 多选
+
+    private func togglePick(_ hash: String) {
+        if picked.contains(hash) { picked.remove(hash) } else { picked.insert(hash) }
+    }
+
+    private func toggleAll() {
+        if allPicked {
+            picked.removeAll()
+        } else {
+            picked = Set(songs.map { $0.hash })
+        }
+    }
+
+    private var actionBar: some View {
+        HStack(spacing: 0) {
+            barButton("加到队列", "text.badge.plus") {
+                guard !pickedSongs.isEmpty else { return }
+                player.enqueue(pickedSongs)
+                closeSelect()
+            }
+            barButton("下载", "arrow.down.to.line") {
+                pickedSongs.forEach { DL.shared.download($0) }
+                closeSelect()
+            }
+            barButton("加到歌单", "plus") {
+                guard !pickedSongs.isEmpty else { return }
+                for s in pickedSongs where !store.isFav(s.hash) { store.favHashes.append(s.hash) }
+                showFavDone = true
+                closeSelect()
+            }
+        }
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+        .background(
+            T.bg.opacity(0.98)
+                .overlay(Rectangle().fill(T.line).frame(height: 0.5), alignment: .top)
+                .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private func barButton(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 19))
+                Text(title).font(.system(size: 12))
+            }
+            .foregroundColor(pickedSongs.isEmpty && title != "加到歌单" ? T.sub : T.text)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func closeSelect() {
+        picked.removeAll()
+        selecting = false
+    }
+
     // MARK: 顶部吸附栏
 
     private var topBar: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(T.text)
-                        .frame(width: 34, height: 34)
+            if selecting {
+                // 多选态：全选（已选/总数）+ 完成
+                HStack(spacing: 8) {
+                    Button { toggleAll() } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: allPicked ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 21))
+                                .foregroundColor(allPicked ? T.accent : T.sub.opacity(0.5))
+                            Text("全选")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(T.text)
+                            Text("（\(picked.count)/\(totalCount)首）")
+                                .font(.system(size: 14))
+                                .foregroundColor(T.dim)
+                        }
                         .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 0)
+
+                    Button { closeSelect() } label: {
+                        Text("完成")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(T.accent)
+                            .frame(height: 34)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 16)
+                .frame(height: topRowH)
+            } else {
+                HStack(spacing: 8) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(T.text)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if pinned {
+                        Text(info?.name ?? title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(T.text)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: topRowH)
 
                 if pinned {
-                    Text(info?.name ?? title)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(T.text)
-                        .lineLimit(1)
+                    countBar
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
                 }
-
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: topRowH)
-
-            if pinned {
-                countBar
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
             }
         }
         .background(
-            (pinned ? T.bg : Color.clear)
+            ((pinned || selecting) ? T.bg : Color.clear)
                 .ignoresSafeArea(edges: .top)
         )
         .animation(.easeInOut(duration: 0.16), value: pinned)
@@ -249,34 +365,48 @@ struct PlaylistView: View {
     }
 
     private var countBar: some View {
-        HStack(spacing: 18) {
-            Text("\(total > 0 ? total : songs.count)首歌曲")
+        HStack(spacing: 22) {
+            Text("\(totalCount)首歌曲")
                 .font(.system(size: 17, weight: .bold))
                 .foregroundColor(T.text)
             Spacer(minLength: 0)
-            Button {
-                songs.forEach { if !store.isFav($0.hash) { store.favHashes.append($0.hash) } }
-            } label: {
-                Image(systemName: "heart")
-                    .font(.system(size: 16))
+
+            // 1. 评论
+            NavigationLink(destination: CommentsView(target: .playlist(id))) {
+                Image(systemName: "bubble.left")
+                    .font(.system(size: 17))
                     .foregroundColor(T.dim)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            // 2. 正序 / 倒序
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) { reversed.toggle() }
             } label: {
                 Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 16))
+                    .font(.system(size: 17))
                     .foregroundColor(reversed ? T.accent : T.dim)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if let info = info {
-                NavigationLink(destination: PlaylistInfoView(info: info)) {
-                    Image(systemName: "text.alignleft")
-                        .font(.system(size: 16))
-                        .foregroundColor(T.dim)
+
+            // 3. 多选
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    selecting = true
+                    picked.removeAll()
                 }
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 17))
+                    .foregroundColor(T.dim)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
     }
 
@@ -335,28 +465,33 @@ struct PlaylistView: View {
     }
 
     private var similarBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("相似歌单").font(.system(size: 15, weight: .bold)).foregroundColor(T.text)
                 .padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(similar) { t in
-                        NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                KCover(url: t.cover, size: 104, radius: 12)
-                                Text(t.name)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(T.text)
-                                    .lineLimit(2)
-                                Text(t.sub).font(.system(size: 10)).foregroundColor(T.sub)
-                            }
-                            .frame(width: 104, alignment: .leading)
+            // 两行、每行三张
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
+                spacing: 14
+            ) {
+                ForEach(Array(similar.prefix(6))) { t in
+                    NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay(KCover(url: t.cover, radius: 10))
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Text(t.name)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(T.text)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Text(t.sub).font(.system(size: 10)).foregroundColor(T.sub).lineLimit(1)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
             }
+            .padding(.horizontal, 16)
         }
         .padding(.top, 20)
         .padding(.bottom, 8)

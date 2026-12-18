@@ -28,25 +28,41 @@ struct SongRow: View {
     var source: String = "歌曲列表"
     /// 歌单详情那种大行（封面 56）
     var large: Bool = false
+    /// 多选模式：行首换成选择框，点整行只做勾选
+    var selecting: Bool = false
+    var selected: Bool = false
+    var onToggleSelect: (() -> Void)? = nil
     @EnvironmentObject var player: Player
     @EnvironmentObject var store: Store
 
+    private var playing: Bool { player.current?.hash == song.hash }
+    private var fav: Bool { store.isFav(song.hash) }
+
     var body: some View {
         HStack(spacing: 12) {
-            // 不显示序号，只在正在播放的那行放一个小喇叭，宽度固定以免歌词左右跳
-            ZStack {
-                if player.current?.hash == song.hash {
-                    Image(systemName: "speaker.wave.2.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(T.accent)
+            if selecting {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 21))
+                    .foregroundColor(selected ? T.accent : T.sub.opacity(0.5))
+                    .frame(width: 24)
+            } else if !large {
+                // 小行保留一个固定宽度的喇叭槽，正在播放时才显示图标，避免文字左右跳
+                ZStack {
+                    if playing {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(T.accent)
+                    }
                 }
+                .frame(width: 14)
             }
-            .frame(width: 14)
-            KCover(url: song.cover, size: large ? 56 : 44, radius: large ? 10 : 8)
-            VStack(alignment: .leading, spacing: 2) {
+
+            KCover(url: song.cover, size: large ? 56 : 44, radius: large ? 8 : 8)
+
+            VStack(alignment: .leading, spacing: large ? 3 : 2) {
                 Text(song.name)
-                    .font(.system(size: large ? 15 : 14, weight: .medium))
-                    .foregroundColor(player.current?.hash == song.hash ? T.accent : T.text)
+                    .font(.system(size: large ? 17 : 14, weight: large ? .semibold : .medium))
+                    .foregroundColor(playing ? T.accent : T.text)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text(song.singer).font(.system(size: large ? 12 : 11)).foregroundColor(T.dim).lineLimit(1)
@@ -57,19 +73,54 @@ struct SongRow: View {
                 }
             }
             Spacer(minLength: 4)
-            Button {
-                store.toggleFav(song.hash)
-            } label: {
-                Image(systemName: store.isFav(song.hash) ? "heart.fill" : "heart")
-                    .font(.system(size: 16))
-                    .foregroundColor(store.isFav(song.hash) ? T.accent : T.sub)
-                    .frame(width: 34, height: 34)
+
+            if !selecting {
+                Button {
+                    store.toggleFav(song.hash)
+                } label: {
+                    Image(systemName: fav ? "heart.fill" : "heart")
+                        .font(.system(size: large ? 18 : 16))
+                        .foregroundColor(fav ? T.accent : T.sub)
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+
+                if large {
+                    Menu {
+                        Button {
+                            player.playNext([song])
+                        } label: {
+                            Label("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward")
+                        }
+                        Button {
+                            player.enqueue([song])
+                        } label: {
+                            Label("添加到播放队列", systemImage: "text.badge.plus")
+                        }
+                        Button {
+                            DL.shared.download(song)
+                        } label: {
+                            Label("下载", systemImage: "arrow.down.circle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(T.sub)
+                            .frame(width: 28, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                }
             }
-            .buttonStyle(.plain)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, large ? 9 : 4)
         .contentShape(Rectangle())
-        .onTapGesture { player.play(songs, at: index, from: source) }
+        .onTapGesture {
+            if selecting {
+                onToggleSelect?()
+            } else {
+                player.play(songs, at: index, from: source)
+            }
+        }
     }
 }
 
