@@ -1,0 +1,288 @@
+import AVFoundation
+import AVKit
+import SwiftUI
+
+// MARK: - 专辑 / MV 卡片
+
+struct AlbumCard: View {
+    let album: Album
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay(KCover(url: album.cover, radius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text(album.name)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(T.text)
+                .lineLimit(2)
+            Text(album.singer).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+        }
+    }
+}
+
+struct MvCard: View {
+    let mv: MvItem
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear
+                .aspectRatio(1.6, contentMode: .fit)
+                .overlay(KCover(url: mv.cover, radius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundColor(.white.opacity(0.92))
+                )
+            Text(mv.name)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(T.text)
+                .lineLimit(2)
+            Text(mv.singer).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+        }
+    }
+}
+
+// MARK: - 歌手页
+
+struct ArtistView: View {
+    let artist: Artist
+
+    @State private var songs: [Song] = []
+    @State private var albums: [Album] = []
+    @State private var tab = 0
+    @State private var loading = true
+
+    private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                header
+                chips
+                if tab == 0 {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
+                            SongRow(song: s, index: i, songs: songs)
+                            Divider().background(T.line).padding(.leading, 76)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲") }
+                } else {
+                    LazyVGrid(columns: cols, spacing: 18) {
+                        ForEach(albums) { a in
+                            NavigationLink(destination: AlbumView(album: a)) {
+                                AlbumCard(album: a)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    if albums.isEmpty { Hint(text: loading ? "加载中…" : "没读到专辑") }
+                }
+            }
+            .padding(.bottom, 92)
+        }
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle(artist.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { load() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            KCover(url: artist.avatar, size: 78, radius: 39)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(artist.name)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundColor(T.text)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    if !artist.songs.isEmpty { Text(artist.songs) }
+                    if !artist.fans.isEmpty { Text(artist.fans + " 粉丝") }
+                }
+                .font(.system(size: 11)).foregroundColor(T.dim)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private var chips: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(["热门歌曲", "专辑"].enumerated()), id: \.offset) { i, name in
+                Button {
+                    tab = i
+                } label: {
+                    Text(name)
+                        .font(.system(size: 13, weight: tab == i ? .semibold : .regular))
+                        .foregroundColor(tab == i ? .white : T.dim)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 7)
+                        .background(tab == i ? T.accent : T.fill, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func load() {
+        loading = true
+        Api.shared.artistSongs(id: artist.id) { list in
+            songs = list
+            loading = false
+        }
+        Api.shared.artistAlbums(id: artist.id) { list in
+            albums = list
+        }
+    }
+}
+
+// MARK: - 专辑页
+
+struct AlbumView: View {
+    let album: Album
+
+    @State private var detail: Album?
+    @State private var songs: [Song] = []
+    @State private var loading = true
+
+    private var info: Album { detail ?? album }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                header
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
+                        SongRow(song: s, index: i, songs: songs)
+                        Divider().background(T.line).padding(.leading, 76)
+                    }
+                }
+                .padding(.horizontal, 16)
+                if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲") }
+            }
+            .padding(.bottom, 96)
+        }
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle(info.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { load() }
+    }
+
+    private var header: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                KCover(url: info.cover, size: 112, radius: 12)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(info.name)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(T.text)
+                        .lineLimit(3)
+                    Text(info.singer)
+                        .font(.system(size: 12)).foregroundColor(T.dim).lineLimit(1)
+                    if !info.date.isEmpty {
+                        Text(info.date).font(.system(size: 11)).foregroundColor(T.sub)
+                    }
+                    if songs.count > 0 {
+                        Text("\(songs.count) 首").font(.system(size: 11)).foregroundColor(T.sub)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if !info.intro.isEmpty {
+                Text(info.intro)
+                    .font(.system(size: 12))
+                    .foregroundColor(T.dim)
+                    .lineSpacing(4)
+                    .lineLimit(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private func load() {
+        loading = true
+        Api.shared.albumSongs(id: album.id) { list in
+            songs = list
+            loading = false
+        }
+        if album.intro.isEmpty {
+            Api.shared.albumInfo(id: album.id) { a in
+                if let a = a { detail = a }
+            }
+        }
+    }
+}
+
+// MARK: - MV 页
+
+struct MvView: View {
+    let mv: MvItem
+
+    @State private var player: AVPlayer?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Color.black
+                if let p = player {
+                    VideoPlayer(player: p)
+                } else if failed {
+                    Text("MV 地址没拿到")
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.85))
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .frame(height: UIScreen.main.bounds.width * 9 / 16)
+
+            HStack(spacing: 12) {
+                KCover(url: mv.cover, size: 52, radius: 8)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(mv.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(T.text)
+                        .lineLimit(2)
+                    Text(mv.singer).font(.system(size: 12)).foregroundColor(T.dim).lineLimit(1)
+                    if mv.duration > 0 {
+                        Text(mmss(mv.duration)).font(.system(size: 11)).foregroundColor(T.sub)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .kCard(14)
+            .padding(16)
+
+            Spacer(minLength: 0)
+        }
+        .background(T.bg.ignoresSafeArea())
+        .navigationTitle(mv.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { load() }
+        .onDisappear { player?.pause() }
+    }
+
+    private func load() {
+        guard player == nil, !failed else { return }
+        Api.shared.mvUrl(hash: mv.hash) { url in
+            guard let u = url, let link = URL(string: u) else {
+                failed = true
+                return
+            }
+            let p = AVPlayer(url: link)
+            player = p
+            p.play()
+        }
+    }
+}

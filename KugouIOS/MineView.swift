@@ -224,7 +224,7 @@ struct AboutView: View {
                 Text("酷狗 iOS 客户端").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.1.0").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.2.0").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

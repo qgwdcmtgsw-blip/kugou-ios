@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct HomeView: View {
+    @EnvironmentObject var player: Player
     @State private var tiles: [Tile] = []
+    @State private var daily: [Song] = []
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
@@ -12,6 +14,28 @@ struct HomeView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 14) {
+                    if !daily.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("每日推荐").font(.system(size: 16, weight: .bold)).foregroundColor(T.text)
+                                Spacer()
+                                Button { player.play(daily, at: 0) } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "play.fill").font(.system(size: 10))
+                                        Text("播放全部").font(.system(size: 12))
+                                    }
+                                    .foregroundColor(T.accent)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            ForEach(Array(daily.prefix(5).enumerated()), id: \.element.id) { i, s in
+                                SongRow(song: s, index: i, songs: daily)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                    }
+
                     HStack(alignment: .firstTextBaseline) {
                         Text("推荐歌单").font(.system(size: 18, weight: .bold)).foregroundColor(T.text)
                         Spacer()
@@ -54,7 +78,10 @@ struct HomeView: View {
                     Text("推荐").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
                 }
             }
-            .onAppear { if tiles.isEmpty { load() } }
+            .onAppear {
+                if tiles.isEmpty { load() }
+                if daily.isEmpty { Api.shared.everyday { daily = $0 } }
+            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }

@@ -54,6 +54,70 @@ struct UserInfo {
     var fans: Int = 0
 }
 
+// MARK: - 评论 / 歌手 / 专辑 / MV / 音频参数
+
+struct CommentItem: Identifiable {
+    let id = UUID()
+    var user: String
+    var avatar: String
+    var content: String
+    var time: String
+    var likes: String
+}
+
+struct Album: Identifiable {
+    var id: String
+    var name: String
+    var cover: String
+    var singer: String
+    var date: String
+    var count: Int
+    var intro: String = ""
+    var language: String = ""
+}
+
+struct Artist: Identifiable {
+    var id: String
+    var name: String
+    var avatar: String
+    var songs: String
+    var fans: String
+}
+
+struct MvItem: Identifiable {
+    var hash: String
+    var name: String
+    var singer: String
+    var cover: String
+    var duration: Int
+    var id: String { hash }
+}
+
+struct AudioInfo {
+    var bitrate128: Int = 0
+    var bitrate320: Int = 0
+    var bitrateFlac: Int = 0
+    var size128: Double = 0
+    var size320: Double = 0
+    var sizeFlac: Double = 0
+    var language: String = ""
+}
+
+struct RankRow: Identifiable {
+    let id = UUID()
+    var platform: String
+    var rank: Int
+    var date: String
+}
+
+struct SongRank {
+    var platformNum: Int = 0
+    var platformTotal: Int = 0
+    var title1: String = ""
+    var title2: String = ""
+    var rows: [RankRow] = []
+}
+
 // MARK: - JSON 取值（对应安卓端 J.*）
 
 typealias JO = [String: Any]
@@ -74,6 +138,16 @@ func ival(_ o: JO?, _ keys: String...) -> Int {
         guard let v = o[k], !(v is NSNull) else { continue }
         if let n = v as? NSNumber { return n.intValue }
         if let s = v as? String, let n = Int(s) { return n }
+    }
+    return 0
+}
+
+func dbval(_ o: JO?, _ keys: String...) -> Double {
+    guard let o = o else { return 0 }
+    for k in keys {
+        guard let v = o[k], !(v is NSNull) else { continue }
+        if let n = v as? NSNumber { return n.doubleValue }
+        if let s = v as? String, let n = Double(s) { return n }
     }
     return 0
 }
@@ -461,6 +535,289 @@ final class Api {
             cover: coverURL(sval(tp, "union_cover")),
             albumAudioId: sval(o, "album_audio_id", "mixsongid"),
             albumId: sval(alb, "album_id")
+        )
+    }
+
+    // MARK: - 评论
+
+    private func parseComments(_ o: JO?) -> (Int, [CommentItem]) {
+        let data = oval(o, "data")
+        var raw = jobjs(o, "list")
+        if raw.isEmpty { raw = jobjs(data, "list") }
+        var count = ival(o, "count")
+        if count == 0 { count = ival(data, "count") }
+        let list = raw.map { it -> CommentItem in
+            var when_ = sval(it, "addtime")
+            if when_.count > 10 { when_ = String(when_.prefix(10)) }
+            let where_ = sval(it, "location")
+            if !where_.isEmpty {
+                when_ = when_.isEmpty ? where_ : when_ + " · " + where_
+            }
+            let replies = ival(it, "reply_num")
+            if replies > 0 {
+                when_ = when_.isEmpty ? "\(replies) 条回复" : when_ + " · \(replies) 条回复"
+            }
+            let likes = ival(oval(it, "like"), "count", "likenum")
+            return CommentItem(
+                user: sval(it, "user_name"),
+                avatar: coverURL(sval(it, "user_pic", "cover"), size: "120"),
+                content: sval(it, "content"),
+                time: when_,
+                likes: likes > 0 ? numText(likes) : ""
+            )
+        }
+        return (count, list)
+    }
+
+    /// 歌单评论：只认 global_collection_id
+    func playlistComments(id: String, page: Int = 1, size: Int = 20,
+                          _ cb: @escaping (Int, [CommentItem]) -> Void) {
+        if id.isEmpty { cb(0, []); return }
+        get("/comment/playlist", ["id": id, "page": "\(page)", "pagesize": "\(size)"]) { o in
+            let r = self.parseComments(o)
+            cb(r.0, r.1)
+        }
+    }
+
+    /// 歌曲评论：上游签名不稳，失败时返回空列表
+    func musicComments(albumAudioId: String, page: Int = 1,
+                       _ cb: @escaping (Int, [CommentItem]) -> Void) {
+        if albumAudioId.isEmpty { cb(0, []); return }
+        get("/comment/music", ["mixsongid": albumAudioId, "page": "\(page)", "pagesize": "30"]) { o in
+            let r = self.parseComments(o)
+            cb(r.0, r.1)
+        }
+    }
+
+    // MARK: - 分类歌单（相似推荐）
+
+    private func mapTile(_ p: JO) -> Tile? {
+        let id = sval(p, "global_collection_id", "gid", "specialid")
+        if id.isEmpty { return nil }
+        let n = max(ival(p, "percount", "song_count", "songcount", "count"), 0)
+        return Tile(
+            id: id,
+            name: sval(p, "specialname", "name"),
+            cover: coverURL(sval(p, "imgurl", "flexible_cover", "img", "pic")),
+            sub: n > 0 ? "\(n) 首" : "精选歌单",
+            kind: 1
+        )
+    }
+
+    func playlistsByTag(_ tagId: String, page: Int = 1, size: Int = 14,
+                        _ cb: @escaping ([Tile]) -> Void) {
+        get("/top/playlist", ["tagid": tagId, "page": "\(page)", "pagesize": "\(size)"]) { o in
+            let data = oval(o, "data")
+            var arr = jobjs(data, "special_list")
+            if arr.isEmpty { arr = jobjs(o, "special_list") }
+            cb(arr.compactMap { self.mapTile($0) })
+        }
+    }
+
+    // MARK: - 歌手 / 专辑 / MV
+
+    func searchAuthors(_ kw: String, _ cb: @escaping ([Artist]) -> Void) {
+        get("/search", ["keywords": kw, "type": "author", "page": "1", "pagesize": "30"]) { o in
+            cb(jobjs(oval(o, "data"), "lists").compactMap { a -> Artist? in
+                let id = sval(a, "AuthorId")
+                if id.isEmpty { return nil }
+                let n = ival(a, "AudioCount")
+                return Artist(
+                    id: id,
+                    name: sval(a, "AuthorName"),
+                    avatar: coverURL(sval(a, "Avatar"), size: "240"),
+                    songs: n > 0 ? "\(n) 首" : "",
+                    fans: numText(ival(a, "FansNum"))
+                )
+            })
+        }
+    }
+
+    func searchAlbums(_ kw: String, _ cb: @escaping ([Album]) -> Void) {
+        get("/search", ["keywords": kw, "type": "album", "page": "1", "pagesize": "30"]) { o in
+            cb(jobjs(oval(o, "data"), "lists").compactMap { a -> Album? in
+                let id = sval(a, "albumid")
+                if id.isEmpty { return nil }
+                return Album(
+                    id: id,
+                    name: sval(a, "albumname"),
+                    cover: coverURL(sval(a, "img", "sizable_cover")),
+                    singer: sval(a, "singer"),
+                    date: sval(a, "publish_time"),
+                    count: ival(a, "songcount")
+                )
+            })
+        }
+    }
+
+    func searchMvs(_ kw: String, _ cb: @escaping ([MvItem]) -> Void) {
+        get("/search", ["keywords": kw, "type": "mv", "page": "1", "pagesize": "30"]) { o in
+            cb(jobjs(oval(o, "data"), "lists").compactMap { m -> MvItem? in
+                let h = sval(m, "MvHash")
+                if h.isEmpty { return nil }
+                let singer = sval(m, "SingerName")
+                return MvItem(
+                    hash: h,
+                    name: cleanName(sval(m, "MvName", "FileName"), singer),
+                    singer: singer,
+                    cover: self.mvPic(sval(m, "Pic")),
+                    duration: secOf(ival(m, "Duration"))
+                )
+            })
+        }
+    }
+
+    private func mvPic(_ raw: String) -> String {
+        let p = raw.trimmingCharacters(in: .whitespaces)
+        if p.isEmpty { return "" }
+        if p.lowercased().hasPrefix("http") { return p }
+        return "https://imge.kugou.com/mvpic/" + (p.hasPrefix("/") ? String(p.dropFirst()) : p)
+    }
+
+    func artistSongs(id: String, page: Int = 1, _ cb: @escaping ([Song]) -> Void) {
+        get("/artist/audios", ["id": id, "page": "\(page)", "pagesize": "60", "sort": "hot"]) { o in
+            cb(self.songList(jobjs(o, "data")) { self.mapFlat($0) })
+        }
+    }
+
+    func artistAlbums(id: String, _ cb: @escaping ([Album]) -> Void) {
+        get("/artist/albums", ["id": id, "page": "1", "pagesize": "30"]) { o in
+            cb(jobjs(o, "data").compactMap { a -> Album? in
+                let aid = sval(a, "album_id")
+                if aid.isEmpty { return nil }
+                return Album(
+                    id: aid,
+                    name: sval(a, "album_name"),
+                    cover: coverURL(sval(a, "sizable_cover", "cover")),
+                    singer: sval(a, "author_name"),
+                    date: sval(a, "publish_date"),
+                    count: ival(a, "songcount")
+                )
+            })
+        }
+    }
+
+    func albumInfo(id: String, _ cb: @escaping (Album?) -> Void) {
+        get("/album/detail", ["id": id]) { o in
+            let arr = jobjs(o, "data")
+            guard let d = arr.first ?? oval(o, "data") else { cb(nil); return }
+            cb(Album(
+                id: id,
+                name: sval(d, "album_name"),
+                cover: coverURL(sval(d, "sizable_cover", "cover")),
+                singer: sval(d, "author_name"),
+                date: sval(d, "publish_date"),
+                count: 0,
+                intro: sval(d, "intro"),
+                language: sval(d, "language")
+            ))
+        }
+    }
+
+    func albumSongs(id: String, _ cb: @escaping ([Song]) -> Void) {
+        get("/album/songs", ["id": id]) { o in
+            cb(self.songList(jobjs(oval(o, "data"), "songs")) { self.mapAlbum($0) })
+        }
+    }
+
+    func mvUrl(hash: String, _ cb: @escaping (String?) -> Void) {
+        get("/video/url", ["hash": hash]) { o in
+            let box = oval(oval(o, "data"), hash.lowercased())
+            var url = sval(box, "downurl", "play_url", "url")
+            if !url.hasPrefix("http"), let b = jarr(box, "backupdownurl"), let f = b.first as? String {
+                url = f
+            }
+            cb(url.hasPrefix("http") ? url : nil)
+        }
+    }
+
+    // MARK: - 音频参数 / 歌曲成绩单 / 每日推荐
+
+    func audioInfo(hash: String, _ cb: @escaping (AudioInfo?) -> Void) {
+        if hash.isEmpty { cb(nil); return }
+        get("/audio", ["hash": hash]) { o in
+            guard let d = jobjs(o, "data").first else { cb(nil); return }
+            var a = AudioInfo()
+            a.bitrate128 = ival(d, "bitrate", "bitrate_128")
+            a.bitrate320 = ival(d, "bitrate_320")
+            a.bitrateFlac = ival(d, "bitrate_flac")
+            a.size128 = dbval(d, "filesize_128", "filesize")
+            a.size320 = dbval(d, "filesize_320")
+            a.sizeFlac = dbval(d, "filesize_flac")
+            a.language = sval(d, "language")
+            cb(a)
+        }
+    }
+
+    func songRanking(albumAudioId: String, _ cb: @escaping (SongRank?) -> Void) {
+        if albumAudioId.isEmpty { cb(nil); return }
+        get("/song/ranking", ["album_audio_id": albumAudioId]) { o in
+            guard let d = oval(o, "data") else { cb(nil); return }
+            var r = SongRank()
+            r.platformNum = ival(d, "platform_num")
+            r.platformTotal = ival(d, "platform_total")
+            r.title1 = sval(d, "title1")
+            r.title2 = sval(d, "title2")
+            r.rows = jobjs(d, "info").compactMap { it -> RankRow? in
+                let p = sval(it, "platform_name")
+                if p.isEmpty { return nil }
+                return RankRow(platform: p, rank: ival(it, "ranking_num"), date: sval(it, "last_time"))
+            }
+            cb(r)
+        }
+    }
+
+    func everyday(_ cb: @escaping ([Song]) -> Void) {
+        get("/everyday/recommend") { o in
+            cb(self.songList(jobjs(oval(o, "data"), "song_list")) { self.mapFlat($0) })
+        }
+    }
+
+    // MARK: - 新版字段映射
+
+    private func mapFlat(_ o: JO) -> Song {
+        let raw = oval(o, "info") ?? o
+        let tp = oval(raw, "trans_param")
+        let alb = oval(raw, "album_info")
+        var cover = sval(tp, "union_cover")
+        if cover.isEmpty { cover = sval(raw, "sizable_cover", "cover", "album_sizable_cover") }
+        var singer = sval(raw, "author_name", "singername")
+        if singer.isEmpty {
+            singer = jobjs(raw, "singerinfo")
+                .map { sval($0, "name") }
+                .filter { !$0.isEmpty }
+                .joined(separator: " / ")
+        }
+        let albName = sval(alb, "album_name")
+        let albId = sval(alb, "album_id")
+        return Song(
+            hash: sval(raw, "hash", "hash_128", "hash_320", "hash_flac"),
+            name: cleanName(sval(raw, "songname", "name", "audio_name", "filename"), singer),
+            singer: singer,
+            album: albName.isEmpty ? sval(raw, "album_name") : albName,
+            duration: secOf(ival(raw, "timelength", "timelen", "time_length", "timelength_320")),
+            cover: coverURL(cover),
+            albumAudioId: sval(raw, "album_audio_id", "mixsongid", "audio_id"),
+            albumId: albId.isEmpty ? sval(raw, "album_id") : albId
+        )
+    }
+
+    private func mapAlbum(_ o: JO) -> Song {
+        let base = oval(o, "base")
+        let info = oval(o, "audio_info")
+        let alb = oval(o, "album_info")
+        let tp = oval(o, "trans_param")
+        let singer = sval(base, "author_name")
+        let tpCover = sval(tp, "union_cover")
+        return Song(
+            hash: sval(info, "hash", "hash_128", "hash_320"),
+            name: cleanName(sval(base, "audio_name"), singer),
+            singer: singer,
+            album: sval(alb, "album_name"),
+            duration: secOf(ival(info, "duration", "duration_128")),
+            cover: coverURL(tpCover.isEmpty ? sval(alb, "cover") : tpCover),
+            albumAudioId: sval(base, "album_audio_id"),
+            albumId: sval(base, "album_id")
         )
     }
 }

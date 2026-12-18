@@ -14,6 +14,9 @@ struct PlaylistView: View {
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
+    @State private var comments: [CommentItem] = []
+    @State private var commentCount = 0
+    @State private var similar: [Tile] = []
 
     var body: some View {
         ScrollView {
@@ -37,6 +40,8 @@ struct PlaylistView: View {
                     .buttonStyle(.plain)
                 }
                 if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲，返回重进试试") }
+                if !comments.isEmpty { commentBlock }
+                if !similar.isEmpty { similarBlock }
             }
             .padding(.bottom, 92)
         }
@@ -139,6 +144,82 @@ struct PlaylistView: View {
         .padding(.bottom, 8)
     }
 
+    private var commentBlock: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                Text("精彩评论").font(.system(size: 15, weight: .bold)).foregroundColor(T.text)
+                if commentCount > 0 {
+                    Text(numText(commentCount))
+                        .font(.system(size: 11))
+                        .foregroundColor(T.sub)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(T.fill, in: Capsule())
+                }
+                Spacer()
+                NavigationLink(destination: CommentsView(target: .playlist(id))) {
+                    HStack(spacing: 2) {
+                        Text("查看全部").font(.system(size: 12))
+                        Image(systemName: "chevron.right").font(.system(size: 10))
+                    }
+                    .foregroundColor(T.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            ForEach(Array(comments.prefix(5))) { c in
+                HStack(alignment: .top, spacing: 9) {
+                    KCover(url: c.avatar, size: 28, radius: 14)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(c.user.isEmpty ? "酷狗用户" : c.user)
+                            .font(.system(size: 11)).foregroundColor(T.dim).lineLimit(1)
+                        Text(c.content)
+                            .font(.system(size: 13)).foregroundColor(T.text).lineLimit(3)
+                        if !c.time.isEmpty {
+                            Text(c.time).font(.system(size: 10)).foregroundColor(T.sub)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if !c.likes.isEmpty {
+                        HStack(spacing: 3) {
+                            Image(systemName: "heart").font(.system(size: 9))
+                            Text(c.likes).font(.system(size: 10))
+                        }
+                        .foregroundColor(T.sub)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 18)
+    }
+
+    private var similarBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("相似歌单").font(.system(size: 15, weight: .bold)).foregroundColor(T.text)
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(similar) { t in
+                        NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                KCover(url: t.cover, size: 104, radius: 12)
+                                Text(t.name)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(T.text)
+                                    .lineLimit(2)
+                                Text(t.sub).font(.system(size: 10)).foregroundColor(T.sub)
+                            }
+                            .frame(width: 104, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.top, 20)
+        .padding(.bottom, 8)
+    }
+
     private var metaText: String {
         var parts: [String] = []
         if let c = info?.count, c > 0 { parts.append("\(c) 首") }
@@ -151,6 +232,7 @@ struct PlaylistView: View {
         loading = true
         Api.shared.playlistPage(id: id, page: page) { p in
             loading = false
+            let first = (page == 1)
             if let i = p.info { info = i }
             total = p.total
             if p.songs.isEmpty { end = true }
@@ -159,12 +241,25 @@ struct PlaylistView: View {
                 songs.append(s)
                 seen.insert(s.hash)
             }
+            if first && comments.isEmpty { loadSide() }
+        }
+    }
+
+    private func loadSide() {
+        Api.shared.playlistComments(id: id, page: 1, size: 6) { n, list in
+            if n > 0 { commentCount = n }
+            comments = list
+        }
+        let tag = info?.tags.first?.id ?? "0"
+        Api.shared.playlistsByTag(tag, page: 1, size: 12) { list in
+            similar = Array(list.filter { $0.id != id }.prefix(8))
         }
     }
 }
 
 struct PlaylistInfoView: View {
     let info: PlInfo
+    @State private var showFeedback = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -227,10 +322,15 @@ struct PlaylistInfoView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .alert("反馈", isPresented: $showFeedback) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("这里只展示歌单简介。举报或反馈建议走酷狗 App 内的入口，自建接口没有该功能。")
+        }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
-                    // 反馈：先给一个简单的确认
+                    showFeedback = true
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "bubble.left")

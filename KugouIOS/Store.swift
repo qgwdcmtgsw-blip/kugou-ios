@@ -27,6 +27,9 @@ final class Store: ObservableObject {
     @Published var favHashes: [String] {
         didSet { d.set(favHashes, forKey: "favHashes") }
     }
+    @Published var searchHistory: [String] {
+        didSet { d.set(searchHistory, forKey: "searchHistory") }
+    }
 
     var loggedIn: Bool { !cookie.isEmpty && !userId.isEmpty }
 
@@ -38,6 +41,7 @@ final class Store: ObservableObject {
         avatar = d.string(forKey: "avatar") ?? ""
         quality = d.string(forKey: "quality") ?? "auto"
         favHashes = d.stringArray(forKey: "favHashes") ?? []
+        searchHistory = d.stringArray(forKey: "searchHistory") ?? []
     }
 
     func isFav(_ hash: String) -> Bool { favHashes.contains(hash) }
@@ -56,4 +60,14 @@ final class Store: ObservableObject {
         nickname = ""
         avatar = ""
     }
+
+    func pushHistory(_ kw: String) {
+        let q = kw.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return }
+        var list = searchHistory.filter { $0 != q }
+        list.insert(q, at: 0)
+        searchHistory = Array(list.prefix(12))
+    }
+
+    func clearHistory() { searchHistory = [] }
 }
