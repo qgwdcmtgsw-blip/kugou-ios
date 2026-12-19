@@ -20,8 +20,16 @@ struct SearchView: View {
     @FocusState private var focused: Bool
 
     // MARK: - 分页状态（各类型独立页码 / 是否还有更多 / 是否正在加载下一页）
-    @State private var songPage = 1, listPage = 1, artistPage = 1, albumPage = 1, mvPage = 1
-    @State private var songMore = true, listMore = true, artistMore = true, albumMore = true, mvMore = true
+    @State private var songPage = 1
+    @State private var listPage = 1
+    @State private var artistPage = 1
+    @State private var albumPage = 1
+    @State private var mvPage = 1
+    @State private var songMore = true
+    @State private var listMore = true
+    @State private var artistMore = true
+    @State private var albumMore = true
+    @State private var mvMore = true
     @State private var loadingMore = false
 
     private let tabs = ["综合", "歌曲", "歌单", "歌手", "专辑", "MV"]
