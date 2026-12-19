@@ -1083,23 +1083,23 @@ struct PlayerChip: View {
     }
 }
 
-// MARK: - 第二屏：全屏歌词（直接上下拖动定位，中线行显示时间与播放按钮）
+// MARK: - 第二屏：全屏歌词（UIScrollView 包装，delegate 区分手动拖动与程序滚动）
+
+/// 歌词滚动与浏览态的共享状态（UIKit 包装层与 SwiftUI 行视图同步）
+final class LyricHostState: ObservableObject {
+    @Published var browsing = false
+    @Published var centerIdx = 0
+    @Published var cur = -1
+}
 
 struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
     @ObservedObject var style = LyricStyle.shared
-
-    @State private var browsing = false
-    @State private var centerIdx = 0
-    /// 手动浏览停留 5 秒后回跳高亮行的任务，滚动/点击时取消
-    @State private var returnTask: Task<Void, Never>?
+    @StateObject private var host = LyricHostState()
 
     private var cur: Int {
         player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
     }
-
-    /// 每行固定行高：避免字号/行距改动后实际行高与估算不符
-    private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1110,7 +1110,17 @@ struct PlayerLyricPage: View {
                 Hint(text: player.current == nil ? "还没在放歌" : "这首歌暂时没有歌词")
                 Spacer()
             } else {
-                lyricScroll
+                LyricScroll(
+                    style: style,
+                    lines: player.lyric,
+                    host: host,
+                    onPick: { idx in
+                        guard idx >= 0, idx < player.lyric.count else { return }
+                        player.seekTo(sec: player.lyric[idx].time)
+                    }
+                )
+                .onChange(of: cur) { v in host.cur = v }
+                .onAppear { host.cur = cur }
             }
         }
     }
@@ -1136,46 +1146,153 @@ struct PlayerLyricPage: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
     }
+}
 
-    private var lyricScroll: some View {
-        ScrollViewReader { proxy in
-            GeometryReader { geo in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: CGFloat(style.lineSpacing)) {
-                        ForEach(Array(player.lyric.enumerated()), id: \.element.id) { i, l in
-                            rowView(i: i, l: l)
-                                .id(l.id)
-                        }
-                    }
-                    .padding(.horizontal, 26)
-                    .padding(.vertical, 20)
-                }
-                .coordinateSpace(name: "lyricScroll")
-                .onPreferenceChange(LyricCenterKey.self) { vals in
-                    let mid = geo.size.height / 2
-                    guard let best = vals.min(by: { abs($0.y - mid) < abs($1.y - mid) }) else { return }
-                    centerIdx = best.idx
-                    if cur < 0 || best.idx == cur {
-                        browsing = false
-                        returnTask?.cancel()
-                    } else {
-                        browsing = true
-                        scheduleReturn(proxy: proxy)
-                    }
-                }
-            }
-            .onChange(of: player.currentTime) { _ in
-                guard !browsing, cur >= 0, cur < player.lyric.count else { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    proxy.scrollTo(player.lyric[cur].id, anchor: .center)
-                }
-            }
+private struct LyricScroll: UIViewRepresentable {
+    @ObservedObject var style: LyricStyle
+    let lines: [LyricLine]
+    let host: LyricHostState
+    let onPick: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let sv = UIScrollView()
+        sv.delegate = context.coordinator
+        sv.showsVerticalScrollIndicator = false
+        sv.alwaysBounceVertical = true
+        sv.contentInsetAdjustmentBehavior = .never
+        let hc = UIHostingController(rootView: LyricContent(style: style, host: host, lines: lines, onPick: onPick))
+        hc.view.backgroundColor = .clear
+        sv.addSubview(hc.view)
+        context.coordinator.scrollView = sv
+        context.coordinator.hosting = hc
+        context.coordinator.host = host
+        context.coordinator.lines = lines
+        context.coordinator.host.cur = host.cur
+        context.coordinator.layoutHosting(in: sv)
+        context.coordinator.scrollTo(host.cur, animated: false)
+        return sv
+    }
+
+    func updateUIView(_ sv: UIScrollView, context: Context) {
+        let c = context.coordinator
+        c.host = host
+        c.lines = lines
+        c.host.cur = host.cur
+        c.hosting.rootView = LyricContent(style: style, host: host, lines: lines, onPick: onPick)
+        c.layoutHosting(in: sv)
+        if !c.manual {
+            c.scrollTo(host.cur, animated: true)
         }
     }
 
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        var scrollView: UIScrollView!
+        var hosting: UIHostingController<LyricContent>!
+        let parent: LyricScroll
+        weak var host: LyricHostState?
+        var lines: [LyricLine] = []
+        /// 手指拖动/减速中为 true，程序滚动不置位
+        var manual = false
+        private var returnWork: DispatchWorkItem?
+
+        private let topPad: CGFloat = 20
+        private var rowH: CGFloat { max(CGFloat(parent.style.fontSize) + 14, 28) }
+        private var spacing: CGFloat { CGFloat(parent.style.lineSpacing) }
+        private var step: CGFloat { rowH + spacing }
+
+        init(parent: LyricScroll) {
+            self.parent = parent
+        }
+
+        func layoutHosting(in sv: UIScrollView) {
+            let n = lines.count
+            let contentH = topPad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
+            hosting.view.frame = CGRect(x: 0, y: 0, width: sv.bounds.width, height: contentH)
+            sv.contentSize = CGSize(width: sv.bounds.width, height: contentH)
+        }
+
+        private func contentHeight() -> CGFloat {
+            let n = lines.count
+            return topPad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
+        }
+
+        private func nearestIndex(of sv: UIScrollView) -> Int {
+            let n = lines.count
+            guard n > 0 else { return 0 }
+            let centerY = sv.contentOffset.y + sv.bounds.height / 2
+            let raw = Int(round((centerY - topPad - rowH / 2) / step))
+            return max(0, min(n - 1, raw))
+        }
+
+        func scrollTo(_ idx: Int, animated: Bool) {
+            let n = lines.count
+            guard scrollView != nil, n > 0, idx >= 0, idx < n else { return }
+            let rowCenter = topPad + CGFloat(idx) * step + rowH / 2
+            let maxY = max(0, contentHeight() - scrollView.bounds.height)
+            let targetY = min(max(0, rowCenter - scrollView.bounds.height / 2), maxY)
+            scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: animated)
+        }
+
+        // MARK: UIScrollViewDelegate
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            manual = true
+            host?.browsing = true
+            host?.centerIdx = nearestIndex(of: scrollView)
+            returnWork?.cancel()
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard manual else { return }
+            host?.centerIdx = nearestIndex(of: scrollView)
+            host?.browsing = true
+        }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate { scheduleReturn() }
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            scheduleReturn()
+        }
+
+        private func scheduleReturn() {
+            returnWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                self.manual = false
+                self.host?.browsing = false
+                self.scrollTo(self.host?.cur ?? -1, animated: true)
+            }
+            returnWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+        }
+    }
+}
+
+private struct LyricContent: View {
+    @ObservedObject var style: LyricStyle
+    @ObservedObject var host: LyricHostState
+    let lines: [LyricLine]
+    let onPick: (Int) -> Void
+
+    private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
+
+    var body: some View {
+        VStack(spacing: CGFloat(style.lineSpacing)) {
+            ForEach(Array(lines.enumerated()), id: \.element.id) { i, l in
+                rowView(i: i, l: l)
+            }
+        }
+        .padding(.horizontal, 26)
+        .padding(.top, 20)
+        .padding(.bottom, 20)
+    }
+
     private func rowView(i: Int, l: LyricLine) -> some View {
-        let active = browsing ? i == centerIdx : i == cur
-        let showMark = browsing && i == centerIdx
+        let active = host.browsing ? i == host.centerIdx : i == host.cur
+        let showMark = host.browsing && i == host.centerIdx
         return HStack(alignment: .center, spacing: 8) {
             if showMark {
                 Text(mmss(Int(l.time)))
@@ -1188,17 +1305,14 @@ struct PlayerLyricPage: View {
                               weight: active ? .semibold : .regular))
                 .foregroundColor(active ? style.highlight : Color.white.opacity(0.55))
                 .frame(maxWidth: .infinity,
-                       alignment: browsing ? .center : style.frameAlign)
-                .multilineTextAlignment(browsing ? .center : style.textAlignment)
+                       alignment: host.browsing ? .center : style.frameAlign)
+                .multilineTextAlignment(host.browsing ? .center : style.textAlignment)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // 只有手动浏览态点中线这一行才跳转；普通点按不 seek
-                    if browsing, i == centerIdx { pickPlay() }
+                    if host.browsing, i == host.centerIdx { onPick(i) }
                 }
             if showMark {
-                Button {
-                    pickPlay()
-                } label: {
+                Button { onPick(i) } label: {
                     Image(systemName: "play.fill")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.white.opacity(0.85))
@@ -1208,54 +1322,11 @@ struct PlayerLyricPage: View {
             }
         }
         .frame(height: rowH)
-        .padding(.horizontal, browsing ? 12 : 0)
+        .padding(.horizontal, host.browsing ? 12 : 0)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(showMark ? Color.white.opacity(0.14) : Color.clear)
         )
-        .background(GeometryReader { g in
-            Color.clear.preference(
-                key: LyricCenterKey.self,
-                value: [LyricCenter(idx: i, y: g.frame(in: .named("lyricScroll")).midY)]
-            )
-        })
-    }
-
-    /// 点中线行的播放按钮：从这一行开始播，退出浏览态
-    private func pickPlay() {
-        returnTask?.cancel()
-        if centerIdx >= 0, centerIdx < player.lyric.count {
-            player.seekTo(sec: player.lyric[centerIdx].time)
-        }
-        browsing = false
-    }
-
-    /// 手动浏览停留 5 秒后回到当前播放高亮行；期间继续滑动会取消并重计时
-    private func scheduleReturn(proxy: ScrollViewProxy) {
-        returnTask?.cancel()
-        returnTask = Task {
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            await MainActor.run {
-                browsing = false
-                guard cur >= 0, cur < player.lyric.count else { return }
-                withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo(player.lyric[cur].id, anchor: .center)
-                }
-            }
-        }
-    }
-}
-
-/// 每行上报的中线位置（歌词滚动坐标空间内）
-private struct LyricCenter: Equatable {
-    let idx: Int
-    let y: CGFloat
-}
-
-private struct LyricCenterKey: PreferenceKey {
-    static var defaultValue: [LyricCenter] = []
-    static func reduce(value: inout [LyricCenter], nextValue: () -> [LyricCenter]) {
-        value.append(contentsOf: nextValue())
     }
 }
 
