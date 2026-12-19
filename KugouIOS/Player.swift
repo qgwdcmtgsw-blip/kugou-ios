@@ -1089,10 +1089,9 @@ struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
     @ObservedObject var style = LyricStyle.shared
 
-    @State private var dragging = false
-    @State private var selIdx = 0
-    @State private var dragStart = 0
-    /// 松手后延时回跳高亮行的任务，拖动/点击时取消
+    @State private var browsing = false
+    @State private var centerIdx = 0
+    /// 手动浏览停留 5 秒后回跳高亮行的任务，滚动/点击时取消
     @State private var returnTask: Task<Void, Never>?
 
     private var cur: Int {
@@ -1101,7 +1100,6 @@ struct PlayerLyricPage: View {
 
     /// 每行固定行高：避免字号/行距改动后实际行高与估算不符
     private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
-    private var stepH: CGFloat { rowH + CGFloat(style.lineSpacing) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1141,52 +1139,45 @@ struct PlayerLyricPage: View {
 
     private var lyricScroll: some View {
         ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: CGFloat(style.lineSpacing)) {
-                    ForEach(Array(player.lyric.enumerated()), id: \.element.id) { i, l in
-                        rowView(i: i, l: l)
-                            .id(l.id)
+            GeometryReader { geo in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: CGFloat(style.lineSpacing)) {
+                        ForEach(Array(player.lyric.enumerated()), id: \.element.id) { i, l in
+                            rowView(i: i, l: l)
+                                .id(l.id)
+                        }
+                    }
+                    .padding(.horizontal, 26)
+                    .padding(.vertical, 20)
+                }
+                .coordinateSpace(name: "lyricScroll")
+                .onPreferenceChange(LyricCenterKey.self) { vals in
+                    let mid = geo.size.height / 2
+                    guard let best = vals.min(by: { abs($0.y - mid) < abs($1.y - mid) }) else { return }
+                    centerIdx = best.idx
+                    if cur < 0 || best.idx == cur {
+                        browsing = false
+                        returnTask?.cancel()
+                    } else {
+                        browsing = true
+                        scheduleReturn(proxy: proxy)
                     }
                 }
-                .padding(.horizontal, 26)
-                .padding(.vertical, 20)
             }
-            .scrollDisabled(dragging)
             .onChange(of: player.currentTime) { _ in
-                guard !dragging, cur >= 0, cur < player.lyric.count else { return }
+                guard !browsing, cur >= 0, cur < player.lyric.count else { return }
                 withAnimation(.easeInOut(duration: 0.25)) {
                     proxy.scrollTo(player.lyric[cur].id, anchor: .center)
                 }
             }
-            .onChange(of: selIdx) { _ in
-                guard dragging, selIdx >= 0, selIdx < player.lyric.count else { return }
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo(player.lyric[selIdx].id, anchor: .center)
-                }
-            }
         }
-    }
-
-    /// 逐行接管的拖动：高优先级手势压过 ScrollView 原生 pan，避免轻滑被滚走
-    private func rowDrag(_ v: DragGesture.Value) {
-        // 5 秒内再次滑动：取消待回跳任务，重新计时
-        returnTask?.cancel()
-        if !dragging {
-            let start = max(0, cur)
-            selIdx = start
-            dragStart = start
-            dragging = true
-        }
-        // 上滑（手指上移）翻到后面的歌词：取反 translation 方向
-        let step = Int((-v.translation.height / stepH).rounded())
-        let n = max(0, min(player.lyric.count - 1, dragStart + step))
-        if n != selIdx { selIdx = n }
     }
 
     private func rowView(i: Int, l: LyricLine) -> some View {
-        let active = dragging ? i == selIdx : i == cur
+        let active = browsing ? i == centerIdx : i == cur
+        let showMark = browsing && i == centerIdx
         return HStack(alignment: .center, spacing: 8) {
-            if dragging && i == selIdx {
+            if showMark {
                 Text(mmss(Int(l.time)))
                     .font(.system(size: 10))
                     .foregroundColor(.white.opacity(0.60))
@@ -1197,14 +1188,14 @@ struct PlayerLyricPage: View {
                               weight: active ? .semibold : .regular))
                 .foregroundColor(active ? style.highlight : Color.white.opacity(0.55))
                 .frame(maxWidth: .infinity,
-                       alignment: dragging ? .center : style.frameAlign)
-                .multilineTextAlignment(dragging ? .center : style.textAlignment)
+                       alignment: browsing ? .center : style.frameAlign)
+                .multilineTextAlignment(browsing ? .center : style.textAlignment)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // 只有拖动预览态下点中线这一行才跳转；普通点按不 seek
-                    if dragging, i == selIdx { pickPlay() }
+                    // 只有手动浏览态点中线这一行才跳转；普通点按不 seek
+                    if browsing, i == centerIdx { pickPlay() }
                 }
-            if dragging && i == selIdx {
+            if showMark {
                 Button {
                     pickPlay()
                 } label: {
@@ -1217,36 +1208,54 @@ struct PlayerLyricPage: View {
             }
         }
         .frame(height: rowH)
-        .padding(.horizontal, dragging ? 12 : 0)
+        .padding(.horizontal, browsing ? 12 : 0)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(dragging && i == selIdx ? Color.white.opacity(0.14) : Color.clear)
+                .fill(showMark ? Color.white.opacity(0.14) : Color.clear)
         )
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 1)
-                .onChanged { rowDrag($0) }
-                .onEnded { _ in scheduleReturn() }
-        )
+        .background(GeometryReader { g in
+            Color.clear.preference(
+                key: LyricCenterKey.self,
+                value: [LyricCenter(idx: i, y: g.frame(in: .named("lyricScroll")).midY)]
+            )
+        })
     }
 
-    /// 点中线行的播放按钮：从这一行开始播，退出拖动态
+    /// 点中线行的播放按钮：从这一行开始播，退出浏览态
     private func pickPlay() {
         returnTask?.cancel()
-        if selIdx >= 0, selIdx < player.lyric.count {
-            player.seekTo(sec: player.lyric[selIdx].time)
+        if centerIdx >= 0, centerIdx < player.lyric.count {
+            player.seekTo(sec: player.lyric[centerIdx].time)
         }
-        withAnimation(.easeOut(duration: 0.15)) { dragging = false }
+        browsing = false
     }
 
-    /// 松手后停留 5 秒，期间没有新的拖动/点击再回到当前播放高亮行；期间再次拖动会取消并重新计时
-    private func scheduleReturn() {
+    /// 手动浏览停留 5 秒后回到当前播放高亮行；期间继续滑动会取消并重计时
+    private func scheduleReturn(proxy: ScrollViewProxy) {
         returnTask?.cancel()
         returnTask = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             await MainActor.run {
-                withAnimation(.easeOut(duration: 0.2)) { dragging = false }
+                browsing = false
+                guard cur >= 0, cur < player.lyric.count else { return }
+                withAnimation(.easeOut(duration: 0.2)) {
+                    proxy.scrollTo(player.lyric[cur].id, anchor: .center)
+                }
             }
         }
+    }
+}
+
+/// 每行上报的中线位置（歌词滚动坐标空间内）
+private struct LyricCenter: Equatable {
+    let idx: Int
+    let y: CGFloat
+}
+
+private struct LyricCenterKey: PreferenceKey {
+    static var defaultValue: [LyricCenter] = []
+    static func reduce(value: inout [LyricCenter], nextValue: () -> [LyricCenter]) {
+        value.append(contentsOf: nextValue())
     }
 }
 
