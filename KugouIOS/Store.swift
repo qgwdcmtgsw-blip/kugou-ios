@@ -32,6 +32,10 @@ final class Store: ObservableObject {
     @Published var favHashes: [String] {
         didSet { d.set(favHashes, forKey: "favHashes") }
     }
+    /// 本机收藏的歌单（区别于歌曲收藏 favHashes）
+    @Published var favPlaylists: [FavPl] {
+        didSet { d.set(Store.encodeFavPl(favPlaylists), forKey: "favPlaylists") }
+    }
     @Published var searchHistory: [String] {
         didSet { d.set(searchHistory, forKey: "searchHistory") }
     }
@@ -56,6 +60,7 @@ final class Store: ObservableObject {
         quality = d.string(forKey: "quality") ?? "auto"
         theme = d.string(forKey: "theme") ?? "auto"
         favHashes = d.stringArray(forKey: "favHashes") ?? []
+        favPlaylists = Store.decodeFavPl(d.string(forKey: "favPlaylists") ?? "")
         searchHistory = d.stringArray(forKey: "searchHistory") ?? []
         recent = Store.decodeSongs(d.string(forKey: "recentSongs") ?? "")
         // 沙盒路径每次安装都会变，启动时按 hash 重新算；文件不在了就当没下过
@@ -116,6 +121,27 @@ final class Store: ObservableObject {
         } else {
             favHashes.append(hash)
         }
+    }
+
+    func isFavPlaylist(_ id: String) -> Bool { favPlaylists.contains { $0.id == id } }
+
+    func toggleFavPlaylist(_ id: String, name: String, cover: String) {
+        if let i = favPlaylists.firstIndex(where: { $0.id == id }) {
+            favPlaylists.remove(at: i)
+        } else {
+            favPlaylists.insert(FavPl(id: id, name: name, cover: cover), at: 0)
+        }
+    }
+
+    private static func encodeFavPl(_ list: [FavPl]) -> String {
+        guard let data = try? JSONEncoder().encode(list) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private static func decodeFavPl(_ s: String) -> [FavPl] {
+        guard let data = s.data(using: .utf8),
+              let list = try? JSONDecoder().decode([FavPl].self, from: data) else { return [] }
+        return list
     }
 
     func logout() {

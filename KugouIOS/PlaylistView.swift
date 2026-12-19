@@ -18,6 +18,7 @@ struct PlaylistView: View {
     @State private var commentCount = 0
     @State private var similar: [Tile] = []
     @State private var followed = false
+    @State private var favPl = false
     @State private var reversed = false
     /// 多选模式
     @State private var selecting = false
@@ -97,6 +98,7 @@ struct PlaylistView: View {
         }
         .onAppear {
             if songs.isEmpty { load() }
+            favPl = store.isFavPlaylist(id)
             if let w = UIApplication.shared.windows.first { safeTop = w.safeAreaInsets.top }
         }
     }
@@ -336,18 +338,19 @@ struct PlaylistView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    songs.forEach { if !store.isFav($0.hash) { store.favHashes.append($0.hash) } }
+                    store.toggleFavPlaylist(id, name: info?.name ?? title, cover: info?.cover ?? "")
+                    favPl.toggle()
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "heart").font(.system(size: 14))
-                        Text("收藏").font(.system(size: 15, weight: .medium))
+                        Image(systemName: favPl ? "heart.fill" : "heart").font(.system(size: 14))
+                        Text(favPl ? "已收藏" : "收藏").font(.system(size: 15, weight: .medium))
                         if let c = info?.collects, c > 0 {
                             Text(playText(c))
                                 .font(.system(size: 12))
                                 .foregroundColor(T.sub)
                         }
                     }
-                    .foregroundColor(T.text)
+                    .foregroundColor(favPl ? T.accent : T.text)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
                     .background(T.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -544,6 +547,7 @@ struct PlaylistInfoView: View {
                     T.fill
                 }
             }
+            .frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height)
             .blur(radius: 40)
             .overlay(T.bg.opacity(0.72))
             .clipped()
@@ -601,6 +605,7 @@ struct PlaylistInfoView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .frame(maxWidth: .infinity)
         .navigationBarTitleDisplayMode(.inline)
         .alert("反馈", isPresented: $showFeedback) {
             Button("知道了", role: .cancel) {}

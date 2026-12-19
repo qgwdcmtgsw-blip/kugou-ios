@@ -55,6 +55,13 @@ struct BannerItem: Identifiable {
     var albumId: String = ""
 }
 
+/// 本机收藏的歌单（只存 id/名称/封面，详情走接口）
+struct FavPl: Identifiable, Codable {
+    var id: String
+    var name: String
+    var cover: String
+}
+
 /// 歌单分类：大分类 → 小分类
 struct TagGroup: Identifiable {
     var id: String

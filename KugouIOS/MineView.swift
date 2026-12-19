@@ -149,6 +149,18 @@ struct MineView: View {
         .background(T.card, in: Capsule())
     }
 
+    /// 线上歌单 + 本机收藏的歌单（按 id 去重）
+    private var mergedMine: [Tile] {
+        var seen = Set<String>()
+        var out: [Tile] = []
+        for t in mine { seen.insert(t.id); out.append(t) }
+        for f in store.favPlaylists where !seen.contains(f.id) {
+            seen.insert(f.id)
+            out.append(Tile(id: f.id, name: f.name, cover: f.cover, sub: "", kind: 1))
+        }
+        return out
+    }
+
     private var mineBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -159,13 +171,11 @@ struct MineView: View {
                         .font(.system(size: 12)).foregroundColor(T.accent)
                 }
             }
-            if store.loggedIn && mine.isEmpty {
-                Hint(text: loaded ? "没拉到歌单" : "读取中…")
-            } else if !store.loggedIn {
-                Hint(text: "登录后这里会列出你创建和收藏的歌单")
+            if mergedMine.isEmpty {
+                Hint(text: store.loggedIn ? (loaded ? "没拉到歌单" : "读取中…") : "登录后这里会列出你创建和收藏的歌单")
             } else {
                 LazyVGrid(columns: cols, spacing: 18) {
-                    ForEach(mine) { t in
+                    ForEach(mergedMine) { t in
                         NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
                             TileCard(tile: t)
                         }
@@ -393,7 +403,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.31").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.32").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
