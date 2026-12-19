@@ -1094,9 +1094,20 @@ struct PlayerLyricPage: View {
     @State private var dragStart = 0
     /// 松手后延时回跳高亮行的任务，拖动/点击时取消
     @State private var returnTask: Task<Void, Never>?
+    /// 自管歌词区高度与纵向偏移（不再用原生 ScrollView，避免滚动手势抢占拖动）
+    @State private var containerH: CGFloat = 0
+    @State private var offsetY: CGFloat = 0
 
     private var cur: Int {
         player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
+    }
+
+    private var rowH: CGFloat { max(CGFloat(style.fontSize + style.lineSpacing), 24) }
+    private var stepH: CGFloat { rowH + CGFloat(style.lineSpacing) }
+
+    private func centerOffset(_ k: Int) -> CGFloat {
+        let k = max(0, min(player.lyric.count - 1, k))
+        return containerH / 2 - rowH / 2 - CGFloat(k) * stepH - 20
     }
 
     var body: some View {
@@ -1136,69 +1147,32 @@ struct PlayerLyricPage: View {
     }
 
     private var lyricScroll: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
                 VStack(spacing: CGFloat(style.lineSpacing)) {
                     ForEach(Array(player.lyric.enumerated()), id: \.element.id) { i, l in
-                        let active = dragging ? i == selIdx : i == cur
-                        HStack(spacing: 8) {
-                            if dragging && i == selIdx {
-                                Text(mmss(Int(l.time)))
-                                    .font(.system(size: 10))
-                                    .foregroundColor(.white.opacity(0.60))
-                                    .frame(width: 34, alignment: .leading)
-                            }
-                            Text(l.text)
-                                .font(.system(size: active ? CGFloat(style.fontSize) : CGFloat(style.fontSize) - 2,
-                                              weight: active ? .semibold : .regular))
-                                .foregroundColor(active ? style.highlight : Color.white.opacity(0.55))
-                                .frame(maxWidth: .infinity,
-                                       alignment: dragging ? .leading : style.frameAlign)
-                                .multilineTextAlignment(dragging ? .leading : style.textAlignment)
-                                .id(l.id)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    // 只有拖动预览态下点中线这一行才跳转；普通点按不 seek
-                                    if dragging, i == selIdx { pickPlay() }
-                                }
-                            if dragging && i == selIdx {
-                                Button {
-                                    pickPlay()
-                                } label: {
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(.white.opacity(0.85))
-                                        .frame(width: 28, height: 28)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, dragging ? 12 : 0)
-                        .padding(.vertical, dragging && i == selIdx ? 8 : 0)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(dragging && i == selIdx ? Color.white.opacity(0.14) : Color.clear)
-                        )
+                        rowView(i: i, l: l)
                     }
                 }
                 .padding(.horizontal, 26)
-                .padding(.vertical, 20)
+                .padding(.top, 20)
+                .offset(y: offsetY)
             }
-            .scrollDisabled(dragging)
+            .clipped()
+            .onAppear {
+                containerH = geo.size.height
+                if cur >= 0 { offsetY = centerOffset(cur) }
+            }
+            .onChange(of: geo.size.height) { h in containerH = h }
             .onChange(of: player.currentTime) { _ in
                 guard !dragging, cur >= 0, cur < player.lyric.count else { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    proxy.scrollTo(player.lyric[cur].id, anchor: .center)
-                }
+                withAnimation(.easeInOut(duration: 0.25)) { offsetY = centerOffset(cur) }
             }
-            .onChange(of: selIdx) { _ in
-                guard dragging, selIdx >= 0, selIdx < player.lyric.count else { return }
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo(player.lyric[selIdx].id, anchor: .center)
-                }
+            .onChange(of: player.lyric.count) { _ in
+                if !dragging, cur >= 0 { offsetY = centerOffset(cur) }
             }
             .gesture(
-                DragGesture(minimumDistance: 2)
+                DragGesture(minimumDistance: 1)
                     .onChanged { v in
                         if !dragging {
                             let start = max(0, cur)
@@ -1206,15 +1180,59 @@ struct PlayerLyricPage: View {
                             dragStart = start
                             dragging = true
                             returnTask?.cancel()
+                            offsetY = centerOffset(start)
                         }
-                        let rowH = max(CGFloat(style.fontSize + style.lineSpacing), 24)
-                        let step = Int((v.translation.height / rowH).rounded())
+                        let step = Int((v.translation.height / stepH).rounded())
                         let n = max(0, min(player.lyric.count - 1, dragStart + step))
-                        if n != selIdx { selIdx = n }
+                        if n != selIdx {
+                            selIdx = n
+                            offsetY = centerOffset(n)
+                        }
                     }
                     .onEnded { _ in scheduleReturn() }
             )
         }
+    }
+
+    private func rowView(i: Int, l: LyricLine) -> some View {
+        let active = dragging ? i == selIdx : i == cur
+        return HStack(alignment: .center, spacing: 8) {
+            if dragging && i == selIdx {
+                Text(mmss(Int(l.time)))
+                    .font(.system(size: 10))
+                    .foregroundColor(.white.opacity(0.60))
+                    .frame(width: 34, alignment: .leading)
+            }
+            Text(l.text)
+                .font(.system(size: active ? CGFloat(style.fontSize) : CGFloat(style.fontSize) - 2,
+                              weight: active ? .semibold : .regular))
+                .foregroundColor(active ? style.highlight : Color.white.opacity(0.55))
+                .frame(maxWidth: .infinity,
+                       alignment: dragging ? .center : style.frameAlign)
+                .multilineTextAlignment(dragging ? .center : style.textAlignment)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    // 只有拖动预览态下点中线这一行才跳转；普通点按不 seek
+                    if dragging, i == selIdx { pickPlay() }
+                }
+            if dragging && i == selIdx {
+                Button {
+                    pickPlay()
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, dragging ? 12 : 0)
+        .padding(.vertical, dragging && i == selIdx ? 8 : 0)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(dragging && i == selIdx ? Color.white.opacity(0.14) : Color.clear)
+        )
     }
 
     /// 点中线行的播放按钮：从这一行开始播，退出拖动态
@@ -1223,7 +1241,10 @@ struct PlayerLyricPage: View {
         if selIdx >= 0, selIdx < player.lyric.count {
             player.seekTo(sec: player.lyric[selIdx].time)
         }
-        withAnimation(.easeOut(duration: 0.15)) { dragging = false }
+        withAnimation(.easeOut(duration: 0.15)) {
+            dragging = false
+            offsetY = centerOffset(selIdx)
+        }
     }
 
     /// 松手后停留 1.5 秒，期间没有新的拖动/点击，再回到当前播放高亮行
@@ -1232,7 +1253,10 @@ struct PlayerLyricPage: View {
         returnTask = Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             await MainActor.run {
-                withAnimation(.easeOut(duration: 0.2)) { dragging = false }
+                withAnimation(.easeOut(duration: 0.2)) {
+                    dragging = false
+                    if cur >= 0 { offsetY = centerOffset(cur) }
+                }
             }
         }
     }

@@ -556,7 +556,7 @@ struct PlaylistInfoView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     KCover(url: info.cover, size: UIScreen.main.bounds.width * 0.655, radius: 10)
-                        .padding(.top, 88)
+                        .padding(.top, 100)
 
                     Text(info.name.isEmpty ? "歌单" : info.name)
                         .font(.system(size: 21, weight: .bold))
