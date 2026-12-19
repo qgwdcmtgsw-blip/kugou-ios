@@ -1169,7 +1169,7 @@ private struct LyricScroll: UIViewRepresentable {
         context.coordinator.hosting = hc
         context.coordinator.host = host
         context.coordinator.lines = lines
-        context.coordinator.host.cur = host.cur
+        context.coordinator.host?.cur = host.cur
         context.coordinator.layoutHosting(in: sv)
         context.coordinator.scrollTo(host.cur, animated: false)
         return sv
@@ -1179,7 +1179,7 @@ private struct LyricScroll: UIViewRepresentable {
         let c = context.coordinator
         c.host = host
         c.lines = lines
-        c.host.cur = host.cur
+        c.host?.cur = host.cur
         c.hosting.rootView = LyricContent(style: style, host: host, lines: lines, onPick: onPick)
         c.layoutHosting(in: sv)
         if !c.manual {
