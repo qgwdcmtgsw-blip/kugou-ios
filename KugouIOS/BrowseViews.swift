@@ -63,8 +63,8 @@ struct ArtistView: View {
                 if tab == 0 {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                            SongRow(song: s, index: i, songs: songs, source: artist.name)
-                                .padding(.leading, 22)
+                            SongRow(song: s, index: i, songs: songs, source: artist.name, large: true)
+                                .padding(.leading, 16)
                                 .padding(.trailing, 16)
                         }
                     }
@@ -159,8 +159,8 @@ struct AlbumView: View {
                 header
                 LazyVStack(spacing: 0) {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                        SongRow(song: s, index: i, songs: songs, source: info.name)
-                            .padding(.leading, 22)
+                        SongRow(song: s, index: i, songs: songs, source: info.name, large: true)
+                            .padding(.leading, 16)
                             .padding(.trailing, 16)
                     }
                 }

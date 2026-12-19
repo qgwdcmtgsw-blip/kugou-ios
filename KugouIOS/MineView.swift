@@ -252,8 +252,8 @@ struct FavoritesView: View {
                         Hint(text: "收藏过 \(store.favHashes.count) 首，但本机只留了最近播放的歌信息\n放过这些歌之后会显示在这里")
                     } else {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                            SongRow(song: s, index: i, songs: list)
-                                .padding(.leading, 22)
+                            SongRow(song: s, index: i, songs: list, large: true)
+                                .padding(.leading, 16)
                                 .padding(.trailing, 16)
                         }
                     }
@@ -368,7 +368,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.29").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.30").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

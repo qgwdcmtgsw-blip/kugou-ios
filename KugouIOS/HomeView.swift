@@ -10,7 +10,9 @@ struct HomeView: View {
 
     @State private var tiles: [Tile] = []
     @State private var daily: [Song] = []
-    @State private var news: [Song] = []
+    @State private var newsAreas = NewSongArea.homeOrder
+    @State private var newsByArea: [String: [Song]] = [:]
+    @State private var newsPage = 0
     @State private var banners: [BannerItem] = []
     @State private var page = 1
     @State private var loading = false
@@ -41,7 +43,7 @@ struct HomeView: View {
                     }
                     quickRow
                     entryGrid
-                    if !news.isEmpty { newsSection }
+                    if !newsByArea.isEmpty { newsSection }
                     if !daily.isEmpty { dailySection }
                     playlistSection
                 }
@@ -148,7 +150,7 @@ struct HomeView: View {
         .padding(.horizontal, 16)
     }
 
-    // MARK: 新歌速递
+    // MARK: 新歌速递（横向翻页卡片：一屏一个地区，每卡 4 首）
 
     private var newsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -159,29 +161,78 @@ struct HomeView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(Array(news.prefix(8).enumerated()), id: \.element.id) { i, s in
-                        Button { player.play(news, at: i, from: "新歌速递") } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                KCover(url: s.cover, size: 118, radius: 12)
+
+            let cardW = UIScreen.main.bounds.width - 32
+            TabView(selection: $newsPage) {
+                ForEach(Array(newsAreas.enumerated()), id: \.element.id) { idx, area in
+                    newsCard(area: area, list: newsByArea[area.rawValue] ?? [])
+                        .frame(width: cardW)
+                        .tag(idx)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: 300)
+
+            HStack(spacing: 6) {
+                ForEach(newsAreas.indices, id: \.self) { i in
+                    Circle()
+                        .fill(i == newsPage ? T.accent : T.sub.opacity(0.35))
+                        .frame(width: i == newsPage ? 7 : 5, height: i == newsPage ? 7 : 5)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func newsCard(area: NewSongArea, list: [Song]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(area.title)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(T.text)
+                Spacer()
+                NavigationLink(destination: NewSongsView(initialTab: area)) {
+                    HStack(spacing: 2) {
+                        Text("更多").font(.system(size: 12))
+                        Image(systemName: "chevron.right").font(.system(size: 10))
+                    }
+                    .foregroundColor(T.dim)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if list.isEmpty {
+                Hint(text: "加载中…")
+                Spacer(minLength: 0)
+            } else {
+                ForEach(Array(list.prefix(4).enumerated()), id: \.element.id) { i, s in
+                    Button {
+                        player.play(list, at: i, from: "新歌速递")
+                    } label: {
+                        HStack(spacing: 12) {
+                            KCover(url: s.cover, size: 44, radius: 8)
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(s.name)
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.system(size: 14, weight: .medium))
                                     .foregroundColor(T.text)
                                     .lineLimit(1)
                                 Text(s.singer)
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 11))
                                     .foregroundColor(T.sub)
                                     .lineLimit(1)
                             }
-                            .frame(width: 118, alignment: .leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(T.sub)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
             }
         }
+        .padding(14)
+        .background(T.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     // MARK: 每日推荐
@@ -207,8 +258,8 @@ struct HomeView: View {
             .padding(.horizontal, 16)
 
             ForEach(Array(daily.prefix(5).enumerated()), id: \.element.id) { i, s in
-                SongRow(song: s, index: i, songs: daily)
-                    .padding(.leading, 22)
+                SongRow(song: s, index: i, songs: daily, large: true)
+                    .padding(.leading, 16)
                     .padding(.trailing, 16)
             }
         }
@@ -265,9 +316,13 @@ struct HomeView: View {
         if daily.isEmpty {
             Api.shared.everyday { daily = $0 }
         }
-        if news.isEmpty {
-            Api.shared.newSongs(page: 1, size: 20) { news = $0 }
-        }
+            if newsByArea.isEmpty {
+                for area in newsAreas {
+                    Api.shared.newSongs(area: area, page: 1, size: 4) { list in
+                        newsByArea[area.rawValue] = list
+                    }
+                }
+            }
     }
 
     private func loadPlaylists() {
@@ -389,8 +444,8 @@ struct DailyView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                    SongRow(song: s, index: i, songs: songs)
-                        .padding(.leading, 22)
+                    SongRow(song: s, index: i, songs: songs, large: true)
+                        .padding(.leading, 16)
                         .padding(.trailing, 16)
                 }
             }

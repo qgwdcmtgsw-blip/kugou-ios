@@ -107,8 +107,8 @@ struct RecentView: View {
                 } else {
                     let list = store.recent
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                        SongRow(song: s, index: i, songs: list)
-                            .padding(.leading, 22)
+                        SongRow(song: s, index: i, songs: list, large: true)
+                            .padding(.leading, 16)
                             .padding(.trailing, 16)
                     }
                 }
@@ -140,27 +140,59 @@ struct RecentView: View {
 
 struct NewSongsView: View {
     @EnvironmentObject var player: Player
+    @State private var tab: NewSongArea
     @State private var songs: [Song] = []
     @State private var page = 1
     @State private var loading = false
+    @State private var loadingMore = false
     @State private var end = false
+
+    init(initialTab: NewSongArea = .chinese) {
+        _tab = State(initialValue: initialTab)
+    }
+
+    private let areas = NewSongArea.homeOrder
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                    SongRow(song: s, index: i, songs: songs)
-                        .padding(.leading, 22)
-                        .padding(.trailing, 16)
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(areas) { a in
+                            Button { switchTab(a) } label: {
+                                Text(a.title)
+                                    .font(.system(size: 13, weight: tab == a ? .semibold : .regular))
+                                    .foregroundColor(tab == a ? .white : T.dim)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 7)
+                                    .background(tab == a ? T.accent : T.fill, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                 }
+
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
+                        SongRow(song: s, index: i, songs: songs, large: true)
+                            .padding(.leading, 16)
+                            .padding(.trailing, 16)
+                            .onAppear { if i == songs.count - 1 { loadMore() } }
+                    }
+                }
+
                 if !songs.isEmpty, !end {
-                    Button { page += 1; load() } label: {
-                        Text(loading ? "加载中…" : "加载更多")
+                    Button { loadMore() } label: {
+                        Text(loading || loadingMore ? "加载中…" : "加载更多")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(T.accent)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                     }
+                    .buttonStyle(.plain)
+                    .disabled(loadingMore)
                 }
             }
             if songs.isEmpty { Hint(text: loading ? "加载中…" : "没拉到新歌") }
@@ -179,12 +211,37 @@ struct NewSongsView: View {
         .onAppear { if songs.isEmpty { load() } }
     }
 
+    private func switchTab(_ a: NewSongArea) {
+        guard a != tab else { return }
+        tab = a
+        songs = []
+        page = 1
+        end = false
+        loadingMore = false
+        load()
+    }
+
     private func load() {
         guard !loading else { return }
         loading = true
-        Api.shared.newSongs(page: page, size: 30) { list in
+        Api.shared.newSongs(area: tab, page: page, size: 30) { list in
             loading = false
             if list.isEmpty { end = true }
+            var seen = Set(songs.map { $0.hash })
+            for s in list where !seen.contains(s.hash) {
+                songs.append(s)
+                seen.insert(s.hash)
+            }
+        }
+    }
+
+    private func loadMore() {
+        guard !loading, !loadingMore, !end else { return }
+        loadingMore = true
+        let next = page + 1
+        Api.shared.newSongs(area: tab, page: next, size: 30) { list in
+            loadingMore = false
+            if list.isEmpty { end = true } else { page = next }
             var seen = Set(songs.map { $0.hash })
             for s in list where !seen.contains(s.hash) {
                 songs.append(s)

@@ -119,7 +119,7 @@ struct DownloadsView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                             HStack(spacing: 4) {
-                                SongRow(song: s, index: i, songs: list)
+                                SongRow(song: s, index: i, songs: list, large: true)
                                 Button {
                                     store.removeDownload(s.hash)
                                 } label: {

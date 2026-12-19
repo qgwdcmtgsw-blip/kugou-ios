@@ -16,6 +16,23 @@ struct Song: Identifiable, Equatable, Codable {
     var id: String { hash }
 }
 
+/// 新歌速递地区分组
+enum NewSongArea: String, CaseIterable, Identifiable {
+    case chinese, eu, korea, japan, all
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .chinese: return "华语"
+        case .eu: return "欧美"
+        case .korea: return "韩国"
+        case .japan: return "日本"
+        case .all: return "全部"
+        }
+    }
+    /// 首页卡片顺序：华语在前，欧美紧随其后
+    static var homeOrder: [NewSongArea] { [.chinese, .eu, .korea, .japan, .all] }
+}
+
 struct Tile: Identifiable {
     var id: String
     var name: String
@@ -572,6 +589,33 @@ final class Api {
                     cover: coverURL(sval(it, "cover", "sizable_cover")),
                     albumAudioId: sval(it, "album_audio_id", "albumid", "album_id"),
                     albumId: sval(it, "album_id")
+                )
+            })
+        }
+    }
+
+    /// 新歌速递（地区分组：华语/欧美/韩国/日本/全部）
+    func newSongs(area: NewSongArea, page: Int = 1, size: Int = 30, _ cb: @escaping ([Song]) -> Void) {
+        get("/top/song", ["tab": area.rawValue, "page": "\(page)", "pagesize": "\(size)"]) { o in
+            let arr = (o?["data"] as? [Any]) ?? []
+            cb(arr.compactMap { it in
+                guard let it = it as? JO else { return nil }
+                let hash = sval(it, "hash")
+                let name = sval(it, "songname", "filename")
+                var singer = sval(it, "author_name", "singername")
+                if singer.isEmpty, let au = (it["authors"] as? [Any])?.first as? JO {
+                    singer = sval(au, "author_name")
+                }
+                guard !hash.isEmpty, !name.isEmpty else { return nil }
+                return Song(
+                    hash: hash,
+                    name: cleanName(name, singer),
+                    singer: singer,
+                    album: sval(it, "album_name", "remark"),
+                    duration: secOf(ival(it, "timelength", "duration", "timelength_high")),
+                    cover: coverURL(sval(it, "album_sizable_cover", "cover", "sizable_cover")),
+                    albumAudioId: sval(it, "album_audio_id", "audio_id", "albumid"),
+                    albumId: sval(it, "album_id", "albumid")
                 )
             })
         }

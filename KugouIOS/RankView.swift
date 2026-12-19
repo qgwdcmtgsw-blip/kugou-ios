@@ -89,8 +89,8 @@ struct RankDetailView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                    SongRow(song: s, index: i, songs: songs)
-                        .padding(.leading, 22)
+                    SongRow(song: s, index: i, songs: songs, large: true)
+                        .padding(.leading, 16)
                         .padding(.trailing, 16)
                 }
                 if songs.isEmpty { Hint(text: loading ? "加载中…" : "这个榜单暂时没有数据") }
