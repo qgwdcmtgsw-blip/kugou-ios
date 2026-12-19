@@ -1090,10 +1090,12 @@ struct PlayerLyricPage: View {
     @ObservedObject var style = LyricStyle.shared
 
     /// 手指正在拖动（真实手势）；程序自动滚动不置位
-    @State private var dragActive = false
+    @State private var dragging = false
     /// 浏览态：拖动中或松手停留期内
     @State private var browsing = false
     @State private var centerIdx = 0
+    /// 上一次自动跟随到的歌词行，避免 currentTime 高频刷新重复触发滚动动画
+    @State private var lastFollowCur = -1
     /// 松手停留 5 秒后回跳高亮行的任务，滚动/点击时取消
     @State private var returnTask: Task<Void, Never>?
 
@@ -1156,7 +1158,7 @@ struct PlayerLyricPage: View {
                 .coordinateSpace(name: "lyricScroll")
                 .onPreferenceChange(LyricCenterKey.self) { vals in
                     // 只有真实手指拖动时才识别中线行；自动跟随滚动忽略，避免误亮
-                    guard dragActive else { return }
+                    guard dragging else { return }
                     let mid = geo.size.height / 2
                     guard let best = vals.min(by: { abs($0.y - mid) < abs($1.y - mid) }) else { return }
                     centerIdx = best.idx
@@ -1164,22 +1166,28 @@ struct PlayerLyricPage: View {
                 }
                 // 容器层并行观察手指拖动：只观察、不拦截原生滚动
                 .simultaneousGesture(
-                    DragGesture(minimumDistance: 6)
+                    DragGesture(minimumDistance: 1)
                         .onChanged { _ in
-                            if !dragActive {
-                                dragActive = true
+                            if !dragging {
+                                dragging = true
                                 browsing = true
                                 returnTask?.cancel()
                             }
                         }
                         .onEnded { _ in
-                            dragActive = false
+                            dragging = false
                             scheduleReturn(proxy: proxy)
                         }
                 )
             }
+            .onChange(of: player.current?.name) { _ in
+                lastFollowCur = -1
+            }
             .onChange(of: player.currentTime) { _ in
-                guard !browsing, cur >= 0, cur < player.lyric.count else { return }
+                // 手势中或停留浏览态一律不跟随；且只在当前行索引真正变化时滚动
+                guard !dragging, !browsing, cur >= 0, cur < player.lyric.count else { return }
+                guard cur != lastFollowCur else { return }
+                lastFollowCur = cur
                 withAnimation(.easeInOut(duration: 0.25)) {
                     proxy.scrollTo(player.lyric[cur].id, anchor: .center)
                 }
@@ -1239,7 +1247,8 @@ struct PlayerLyricPage: View {
             player.seekTo(sec: player.lyric[centerIdx].time)
         }
         browsing = false
-        dragActive = false
+        dragging = false
+        lastFollowCur = -1
     }
 
     /// 松手停留 5 秒后回到当前播放高亮行；期间继续滑动会取消并重计时
@@ -1249,7 +1258,8 @@ struct PlayerLyricPage: View {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             await MainActor.run {
                 browsing = false
-                dragActive = false
+                dragging = false
+                lastFollowCur = -1
                 guard cur >= 0, cur < player.lyric.count else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
                     proxy.scrollTo(player.lyric[cur].id, anchor: .center)
