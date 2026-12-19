@@ -1157,7 +1157,10 @@ struct PlayerLyricPage: View {
                                 .multilineTextAlignment(dragging ? .leading : style.textAlignment)
                                 .id(l.id)
                                 .contentShape(Rectangle())
-                                .onTapGesture { player.seekTo(sec: l.time) }
+                                .onTapGesture {
+                                    // 只有拖动预览态下点中线这一行才跳转；普通点按不 seek
+                                    if dragging, i == selIdx { pickPlay() }
+                                }
                             if dragging && i == selIdx {
                                 Button {
                                     pickPlay()
@@ -1195,7 +1198,7 @@ struct PlayerLyricPage: View {
                 }
             }
             .gesture(
-                DragGesture(minimumDistance: 6)
+                DragGesture(minimumDistance: 2)
                     .onChanged { v in
                         if !dragging {
                             let start = max(0, cur)
