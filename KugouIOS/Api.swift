@@ -446,14 +446,14 @@ final class Api {
 
     // MARK: 搜索
 
-    func searchSongs(_ kw: String, _ cb: @escaping ([Song]) -> Void) {
-        get("/search", ["keywords": kw, "type": "song", "page": "1", "pagesize": "40"]) { o in
+    func searchSongs(_ kw: String, page: Int = 1, _ cb: @escaping ([Song]) -> Void) {
+        get("/search", ["keywords": kw, "type": "song", "page": "\(page)", "pagesize": "40"]) { o in
             cb(self.songList(jobjs(oval(o, "data"), "lists")) { self.mapSearch($0) })
         }
     }
 
-    func searchPlaylists(_ kw: String, _ cb: @escaping ([Tile]) -> Void) {
-        get("/search", ["keywords": kw, "type": "special", "page": "1", "pagesize": "20"]) { o in
+    func searchPlaylists(_ kw: String, page: Int = 1, _ cb: @escaping ([Tile]) -> Void) {
+        get("/search", ["keywords": kw, "type": "special", "page": "\(page)", "pagesize": "30"]) { o in
             cb(jobjs(oval(o, "data"), "lists").compactMap { p in
                 let id = sval(p, "gid", "global_collection_id", "specialid")
                 if id.isEmpty { return nil }
@@ -789,8 +789,8 @@ final class Api {
 
     // MARK: - 歌手 / 专辑 / MV
 
-    func searchAuthors(_ kw: String, _ cb: @escaping ([Artist]) -> Void) {
-        get("/search", ["keywords": kw, "type": "author", "page": "1", "pagesize": "30"]) { o in
+    func searchAuthors(_ kw: String, page: Int = 1, _ cb: @escaping ([Artist]) -> Void) {
+        get("/search", ["keywords": kw, "type": "author", "page": "\(page)", "pagesize": "30"]) { o in
             cb(jobjs(oval(o, "data"), "lists").compactMap { a -> Artist? in
                 let id = sval(a, "AuthorId")
                 if id.isEmpty { return nil }
@@ -806,8 +806,8 @@ final class Api {
         }
     }
 
-    func searchAlbums(_ kw: String, _ cb: @escaping ([Album]) -> Void) {
-        get("/search", ["keywords": kw, "type": "album", "page": "1", "pagesize": "30"]) { o in
+    func searchAlbums(_ kw: String, page: Int = 1, _ cb: @escaping ([Album]) -> Void) {
+        get("/search", ["keywords": kw, "type": "album", "page": "\(page)", "pagesize": "30"]) { o in
             cb(jobjs(oval(o, "data"), "lists").compactMap { a -> Album? in
                 let id = sval(a, "albumid")
                 if id.isEmpty { return nil }
@@ -823,8 +823,8 @@ final class Api {
         }
     }
 
-    func searchMvs(_ kw: String, _ cb: @escaping ([MvItem]) -> Void) {
-        get("/search", ["keywords": kw, "type": "mv", "page": "1", "pagesize": "30"]) { o in
+    func searchMvs(_ kw: String, page: Int = 1, _ cb: @escaping ([MvItem]) -> Void) {
+        get("/search", ["keywords": kw, "type": "mv", "page": "\(page)", "pagesize": "30"]) { o in
             cb(jobjs(oval(o, "data"), "lists").compactMap { m -> MvItem? in
                 let h = sval(m, "MvHash")
                 if h.isEmpty { return nil }

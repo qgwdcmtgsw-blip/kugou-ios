@@ -19,8 +19,15 @@ struct SearchView: View {
     @State private var searched = false
     @FocusState private var focused: Bool
 
+    // MARK: - 分页状态（各类型独立页码 / 是否还有更多 / 是否正在加载下一页）
+    @State private var songPage = 1, listPage = 1, artistPage = 1, albumPage = 1, mvPage = 1
+    @State private var songMore = true, listMore = true, artistMore = true, albumMore = true, mvMore = true
+    @State private var loadingMore = false
+
     private let tabs = ["综合", "歌曲", "歌单", "歌手", "专辑", "MV"]
-    private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let cols3 = [GridItem(.flexible(), spacing: 12),
+                         GridItem(.flexible(), spacing: 12),
+                         GridItem(.flexible(), spacing: 12)]
 
     private var loading: Bool { pending > 0 }
 
@@ -61,7 +68,7 @@ struct SearchView: View {
                     .submitLabel(.search)
                     .onSubmit { doSearch(kw) }
                 if !kw.isEmpty {
-                    Button { kw = "" } label: {
+                    Button { resetAll() } label: {
                         Image(systemName: "xmark.circle.fill").foregroundColor(T.sub)
                     }
                 }
@@ -118,16 +125,17 @@ struct SearchView: View {
             case 1:
                 songList(songs, empty: "没搜到歌曲")
             case 2:
-                LazyVGrid(columns: cols, spacing: 18) {
+                LazyVGrid(columns: cols3, spacing: 18) {
                     ForEach(lists) { t in
                         NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
                             TileCard(tile: t)
                         }
                         .buttonStyle(.plain)
+                        .onAppear { if t.id == lists.last?.id { loadMore() } }
                     }
                 }
                 .padding(.horizontal, 16)
-                if lists.isEmpty { Hint(text: "没搜到歌单") }
+                footerHint(listCount: lists.count, more: listMore)
             case 3:
                 LazyVStack(spacing: 0) {
                     ForEach(artists) { a in
@@ -136,33 +144,48 @@ struct SearchView: View {
                         }
                         .buttonStyle(.plain)
                         Divider().background(T.line).padding(.leading, 74)
+                        .onAppear { if a.id == artists.last?.id { loadMore() } }
                     }
                 }
                 .padding(.horizontal, 16)
-                if artists.isEmpty { Hint(text: "没搜到歌手") }
+                footerHint(listCount: artists.count, more: artistMore)
             case 4:
-                LazyVGrid(columns: cols, spacing: 18) {
+                LazyVGrid(columns: cols3, spacing: 18) {
                     ForEach(albums) { a in
                         NavigationLink(destination: AlbumView(album: a)) {
                             AlbumCard(album: a)
                         }
                         .buttonStyle(.plain)
+                        .onAppear { if a.id == albums.last?.id { loadMore() } }
                     }
                 }
                 .padding(.horizontal, 16)
-                if albums.isEmpty { Hint(text: "没搜到专辑") }
+                footerHint(listCount: albums.count, more: albumMore)
             default:
-                LazyVGrid(columns: cols, spacing: 18) {
+                LazyVGrid(columns: cols3, spacing: 18) {
                     ForEach(mvs) { m in
                         NavigationLink(destination: MvView(mv: m)) {
                             MvCard(mv: m)
                         }
                         .buttonStyle(.plain)
+                        .onAppear { if m.id == mvs.last?.id { loadMore() } }
                     }
                 }
                 .padding(.horizontal, 16)
-                if mvs.isEmpty { Hint(text: "没搜到 MV") }
+                footerHint(listCount: mvs.count, more: mvMore)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func footerHint(listCount: Int, more: Bool) -> some View {
+        if listCount == 0 {
+            Hint(text: "没搜到相关内容")
+        } else if loadingMore {
+            Hint(text: "加载中…")
+        } else if !more {
+            Text("已经到底啦").font(.system(size: 11)).foregroundColor(T.sub)
+                .frame(maxWidth: .infinity).padding(.top, 8)
         }
     }
 
@@ -200,8 +223,8 @@ struct SearchView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    LazyVGrid(columns: cols, spacing: 18) {
-                        ForEach(lists.prefix(2)) { t in
+                    LazyVGrid(columns: cols3, spacing: 18) {
+                        ForEach(lists.prefix(3)) { t in
                             NavigationLink(destination: PlaylistView(id: t.id, title: t.name)) {
                                 TileCard(tile: t)
                             }
@@ -241,9 +264,10 @@ struct SearchView: View {
     private func songList(_ list: [Song], empty: String) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                SongRow(song: s, index: i, songs: list)
-                    .padding(.leading, 22)
+                SongRow(song: s, index: i, songs: list, large: true)
+                    .padding(.leading, 16)
                     .padding(.trailing, 16)
+                    .onAppear { if s.id == list.last?.id { loadMore() } }
             }
         }
         if list.isEmpty { Hint(text: empty) }
@@ -337,7 +361,22 @@ struct SearchView: View {
         .padding(.top, 6)
     }
 
-    // MARK: 搜索
+    // MARK: 搜索 / 分页
+
+    private func resetAll() {
+        kw = ""
+        searched = false
+        mode = 0
+        songs = []
+        lists = []
+        artists = []
+        albums = []
+        mvs = []
+        songPage = 1; listPage = 1; artistPage = 1; albumPage = 1; mvPage = 1
+        songMore = true; listMore = true; artistMore = true; albumMore = true; mvMore = true
+        loadingMore = false
+        focused = false
+    }
 
     private func doSearch(_ text: String) {
         let q = text.trimmingCharacters(in: .whitespaces)
@@ -345,43 +384,85 @@ struct SearchView: View {
         focused = false
         searched = true
         mode = 0
-        songs = []
-        lists = []
-        artists = []
-        albums = []
-        mvs = []
+        songs = []; lists = []; artists = []; albums = []; mvs = []
+        songPage = 1; listPage = 1; artistPage = 1; albumPage = 1; mvPage = 1
+        songMore = true; listMore = true; artistMore = true; albumMore = true; mvMore = true
+        loadingMore = false
         store.pushHistory(q)
         pending = 3
-        Api.shared.searchSongs(q) { list in
-            songs = list
-            done()
-        }
-        Api.shared.searchPlaylists(q) { list in
-            lists = list
-            done()
-        }
-        Api.shared.searchAuthors(q) { list in
-            artists = list
-            done()
-        }
+        Api.shared.searchSongs(q) { list in songs = list; done() }
+        Api.shared.searchPlaylists(q) { list in lists = list; done() }
+        Api.shared.searchAuthors(q) { list in artists = list; done() }
     }
 
-    /// 切 Tab 时按需补拉该类型
+    /// 切 Tab 时按需补拉该类型（空才拉第一页）
     private func fetchForMode() {
         let q = kw.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return }
         switch mode {
         case 4 where albums.isEmpty:
             pending += 1
-            Api.shared.searchAlbums(q) { list in
-                albums = list
-                done()
-            }
+            Api.shared.searchAlbums(q) { list in albums = list; done() }
         case 5 where mvs.isEmpty:
             pending += 1
-            Api.shared.searchMvs(q) { list in
-                mvs = list
-                done()
+            Api.shared.searchMvs(q) { list in mvs = list; done() }
+        case 3 where artists.isEmpty:
+            pending += 1
+            Api.shared.searchAuthors(q) { list in artists = list; done() }
+        default:
+            break
+        }
+    }
+
+    /// 滚动到底：按当前 Tab 追加下一页
+    private func loadMore() {
+        let q = kw.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, !loadingMore else { return }
+        switch mode {
+        case 1:
+            guard songMore else { return }
+            loadingMore = true
+            songPage += 1
+            Api.shared.searchSongs(q, page: songPage) { list in
+                songs += list.filter { !songs.contains($0) }
+                songMore = !list.isEmpty
+                loadingMore = false
+            }
+        case 2:
+            guard listMore else { return }
+            loadingMore = true
+            listPage += 1
+            Api.shared.searchPlaylists(q, page: listPage) { list in
+                lists += list.filter { !lists.map(\.id).contains($0.id) }
+                listMore = !list.isEmpty
+                loadingMore = false
+            }
+        case 3:
+            guard artistMore else { return }
+            loadingMore = true
+            artistPage += 1
+            Api.shared.searchAuthors(q, page: artistPage) { list in
+                artists += list.filter { !artists.map(\.id).contains($0.id) }
+                artistMore = !list.isEmpty
+                loadingMore = false
+            }
+        case 4:
+            guard albumMore else { return }
+            loadingMore = true
+            albumPage += 1
+            Api.shared.searchAlbums(q, page: albumPage) { list in
+                albums += list.filter { !albums.map(\.id).contains($0.id) }
+                albumMore = !list.isEmpty
+                loadingMore = false
+            }
+        case 5:
+            guard mvMore else { return }
+            loadingMore = true
+            mvPage += 1
+            Api.shared.searchMvs(q, page: mvPage) { list in
+                mvs += list.filter { !mvs.map(\.id).contains($0.id) }
+                mvMore = !list.isEmpty
+                loadingMore = false
             }
         default:
             break

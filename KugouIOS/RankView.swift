@@ -10,6 +10,10 @@ struct RankView: View {
         (1, "官方榜"), (2, "地区榜"), (3, "特色榜"), (4, "国际榜"), (5, "曲风榜")
     ]
 
+    private let cols = [GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)]
+
     private var shown: [Tile] {
         tiles.filter { $0.group == "\(sel)" }
     }
@@ -38,30 +42,18 @@ struct RankView: View {
                 }
 
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVGrid(columns: cols, spacing: 16) {
                         ForEach(shown) { t in
                             NavigationLink(destination: RankDetailView(rankid: t.id, cid: t.extra, title: t.name)) {
-                                HStack(spacing: 12) {
-                                    KCover(url: t.cover, size: 64, radius: 10)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(t.name).font(.system(size: 15, weight: .semibold))
-                                            .foregroundColor(T.text).lineLimit(1)
-                                        Text(t.sub).font(.system(size: 11)).foregroundColor(T.dim)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .semibold)).foregroundColor(T.sub)
-                                }
-                                .padding(10)
-                                .kCard(14)
+                                PlazaCard(tile: t, showPlayCount: false, showSub: true)
                             }
                             .buttonStyle(.plain)
                         }
-                        if shown.isEmpty { Hint(text: loading ? "加载中…" : "榜单没拉到") }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
                     .padding(.bottom, 90)
+                    if shown.isEmpty { Hint(text: loading ? "加载中…" : "榜单没拉到") }
                 }
             }
             .background(T.bg.ignoresSafeArea())

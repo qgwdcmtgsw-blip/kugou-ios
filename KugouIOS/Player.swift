@@ -1,9 +1,7 @@
 import AVFoundation
-import ActivityKit
 import MediaPlayer
 import SwiftUI
 import UIKit
-import WidgetKit
 
 // MARK: - 歌词
 
@@ -121,8 +119,6 @@ final class Player: ObservableObject {
     private var endObserver: NSObjectProtocol?
     /// 封面缓存，锁屏信息每秒刷新时不用重复下载
     private var artCache: [String: UIImage] = [:]
-    /// Live Activity（灵动岛 / 锁屏实时活动），iOS 16.1 才用得上
-    private var liveActivity: Any?
     /// 上一次已经推给系统的歌词行，变了才刷新，省电也避开系统限流
     private var lastPushedLine = ""
 
@@ -293,9 +289,15 @@ final class Player: ObservableObject {
         guard let item = av.currentItem else { return }
         let total = item.duration.seconds
         guard total.isFinite, total > 0 else { return }
-        av.seek(to: CMTime(seconds: total * ratio, preferredTimescale: 600))
-        progress = ratio
-        currentTime = Int(total * ratio)
+        let target = total * ratio
+        av.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                toleranceBefore: .zero, toleranceAfter: .zero) { finished in
+            guard finished else { return }
+            DispatchQueue.main.async {
+                self.progress = ratio
+                self.currentTime = Int(target)
+            }
+        }
     }
 
     /// 点击歌词行时跳转
@@ -304,9 +306,14 @@ final class Player: ObservableObject {
         let total = item.duration.seconds
         guard total.isFinite, total > 0 else { return }
         let t = min(max(sec, 0), total)
-        av.seek(to: CMTime(seconds: t, preferredTimescale: 600))
-        progress = t / total
-        currentTime = Int(t)
+        av.seek(to: CMTime(seconds: t, preferredTimescale: 600),
+                toleranceBefore: .zero, toleranceAfter: .zero) { finished in
+            guard finished else { return }
+            DispatchQueue.main.async {
+                self.progress = t / total
+                self.currentTime = Int(t)
+            }
+        }
     }
 
     private func startTimer() {
@@ -414,62 +421,12 @@ final class Player: ObservableObject {
         return hit.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// 歌词行 / 播放状态变了就刷一次：系统锁屏、灵动岛、桌面组件都是从这里拿数据
+    /// 歌词行 / 播放状态变了就刷一次系统锁屏 / 控制中心
     private func pushNow(force: Bool = false) {
         let line = lyricLine()
         if !force && line == lastPushedLine { return }
         lastPushedLine = line
         updateNowPlaying()
-        pushWidgetState(line)
-        pushActivity(line)
-    }
-
-    /// 把当前状态写进 App Group，桌面小组件从那里读
-    private func pushWidgetState(_ line: String) {
-        guard let s = current,
-              let d = UserDefaults(suiteName: "group.top.cunc.kugouios") else { return }
-        let payload: [String: Any] = [
-            "song": s.name,
-            "singer": s.singer,
-            "lyric": playing ? line : "",
-            "cover": coverBig(s.cover, size: "300"),
-            "playing": playing,
-            "at": Date().timeIntervalSince1970,
-        ]
-        d.set(payload, forKey: "now")
-        WidgetCenter.shared.reloadAllTimelines()
-    }
-
-    /// 联动灵动岛 / 锁屏实时活动；iOS 16.1 以下直接跳过
-    private func pushActivity(_ line: String) {
-        guard #available(iOS 16.1, *) else { return }
-        guard let s = current else {
-            endActivity()
-            return
-        }
-        let state = LyricActivityAttributes.ContentState(
-            song: s.name,
-            singer: s.singer,
-            lyric: playing ? line : "已暂停",
-            cover: coverBig(s.cover, size: "300"),
-            playing: playing
-        )
-        if let a = liveActivity as? Activity<LyricActivityAttributes> {
-            Task { await a.update(using: state) }
-        } else if playing, ActivityAuthorizationInfo().areActivitiesEnabled {
-            liveActivity = try? Activity.request(
-                attributes: LyricActivityAttributes(id: s.hash),
-                contentState: state,
-                pushType: nil
-            )
-        }
-    }
-
-    private func endActivity() {
-        guard #available(iOS 16.1, *) else { return }
-        guard let a = liveActivity as? Activity<LyricActivityAttributes> else { return }
-        Task { await a.end(dismissalPolicy: .immediate) }
-        liveActivity = nil
     }
 }
 
@@ -1126,7 +1083,7 @@ struct PlayerChip: View {
     }
 }
 
-// MARK: - 第二屏：全屏歌词（歌名搬到顶部，长按歌词进入拖动定位）
+// MARK: - 第二屏：全屏歌词（直接上下拖动定位，中线行显示时间与播放按钮）
 
 struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
@@ -1135,6 +1092,8 @@ struct PlayerLyricPage: View {
     @State private var dragging = false
     @State private var selIdx = 0
     @State private var dragStart = 0
+    /// 松手后延时回跳高亮行的任务，拖动/点击时取消
+    @State private var returnTask: Task<Void, Never>?
 
     private var cur: Int {
         player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
@@ -1149,24 +1108,7 @@ struct PlayerLyricPage: View {
                 Hint(text: player.current == nil ? "还没在放歌" : "这首歌暂时没有歌词")
                 Spacer()
             } else {
-                ZStack {
-                    lyricScroll
-                    if dragging {
-                        // 拖动定位时由这层吃掉手势，避免和 ScrollView 抢
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 0)
-                                    .onChanged { v in
-                                        let rowH = max(CGFloat(style.fontSize + style.lineSpacing), 24)
-                                        let step = Int((v.translation.height / rowH).rounded())
-                                        let n = max(0, min(player.lyric.count - 1, dragStart + step))
-                                        if n != selIdx { selIdx = n }
-                                    }
-                                    .onEnded { _ in commit() }
-                            )
-                    }
-                }
+                lyricScroll
             }
         }
     }
@@ -1204,6 +1146,7 @@ struct PlayerLyricPage: View {
                                 Text(mmss(Int(l.time)))
                                     .font(.system(size: 10))
                                     .foregroundColor(.white.opacity(0.60))
+                                    .frame(width: 34, alignment: .leading)
                             }
                             Text(l.text)
                                 .font(.system(size: active ? CGFloat(style.fontSize) : CGFloat(style.fontSize) - 2,
@@ -1215,11 +1158,17 @@ struct PlayerLyricPage: View {
                                 .id(l.id)
                                 .contentShape(Rectangle())
                                 .onTapGesture { player.seekTo(sec: l.time) }
-                                .onLongPressGesture(minimumDuration: 0.35) {
-                                    selIdx = i
-                                    dragStart = i
-                                    withAnimation(.easeOut(duration: 0.15)) { dragging = true }
+                            if dragging && i == selIdx {
+                                Button {
+                                    pickPlay()
+                                } label: {
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(.white.opacity(0.85))
+                                        .frame(width: 28, height: 28)
                                 }
+                                .buttonStyle(.plain)
+                            }
                         }
                         .padding(.horizontal, dragging ? 12 : 0)
                         .padding(.vertical, dragging && i == selIdx ? 8 : 0)
@@ -1232,6 +1181,7 @@ struct PlayerLyricPage: View {
                 .padding(.horizontal, 26)
                 .padding(.vertical, 20)
             }
+            .scrollDisabled(dragging)
             .onChange(of: player.currentTime) { _ in
                 guard !dragging, cur >= 0, cur < player.lyric.count else { return }
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -1244,28 +1194,44 @@ struct PlayerLyricPage: View {
                     proxy.scrollTo(player.lyric[selIdx].id, anchor: .center)
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
-                if dragging {
-                    Button { commit() } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "chevron.down")
-                            Text("松手定位").font(.system(size: 10))
+            .gesture(
+                DragGesture(minimumDistance: 6)
+                    .onChanged { v in
+                        if !dragging {
+                            let start = max(0, cur)
+                            selIdx = start
+                            dragStart = start
+                            dragging = true
+                            returnTask?.cancel()
                         }
-                        .foregroundColor(.white.opacity(0.72))
-                        .padding(10)
+                        let rowH = max(CGFloat(style.fontSize + style.lineSpacing), 24)
+                        let step = Int((v.translation.height / rowH).rounded())
+                        let n = max(0, min(player.lyric.count - 1, dragStart + step))
+                        if n != selIdx { selIdx = n }
                     }
-                    .buttonStyle(.plain)
-                }
-            }
+                    .onEnded { _ in scheduleReturn() }
+            )
         }
     }
 
-    private func commit() {
-        guard dragging else { return }
+    /// 点中线行的播放按钮：从这一行开始播，退出拖动态
+    private func pickPlay() {
+        returnTask?.cancel()
         if selIdx >= 0, selIdx < player.lyric.count {
             player.seekTo(sec: player.lyric[selIdx].time)
         }
         withAnimation(.easeOut(duration: 0.15)) { dragging = false }
+    }
+
+    /// 松手后停留 1.5 秒，期间没有新的拖动/点击，再回到当前播放高亮行
+    private func scheduleReturn() {
+        returnTask?.cancel()
+        returnTask = Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await MainActor.run {
+                withAnimation(.easeOut(duration: 0.2)) { dragging = false }
+            }
+        }
     }
 }
 

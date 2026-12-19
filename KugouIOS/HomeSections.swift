@@ -278,6 +278,9 @@ struct AllPlaylistsView: View {
     @State private var cat = "0"
     @State private var curName = "推荐"
     @State private var loading = false
+    @State private var loadingMore = false
+    @State private var noMore = false
+    @State private var page = 1
     @State private var loadedOnce = false
     @State private var showMenu = false
     @State private var pins: [PlazaTab] = []
@@ -304,12 +307,18 @@ struct AllPlaylistsView: View {
                             PlazaCard(tile: t)
                         }
                         .buttonStyle(.plain)
+                        .onAppear { if t.id == tiles.last?.id { loadMore() } }
                     }
                 }
                 .padding(.horizontal, 16)
 
                 if tiles.isEmpty {
                     Hint(text: loading ? "加载中…" : "没拉到歌单")
+                } else if loadingMore {
+                    Hint(text: "加载中…")
+                } else if noMore {
+                    Text("已经到底啦").font(.system(size: 11)).foregroundColor(T.sub)
+                        .frame(maxWidth: .infinity).padding(.top, 6)
                 }
             }
             .padding(.top, 4)
@@ -374,6 +383,8 @@ struct AllPlaylistsView: View {
         guard cat != t.id else { return }
         cat = t.id
         tiles = []
+        page = 1
+        noMore = false
         load()
     }
 
@@ -404,10 +415,26 @@ struct AllPlaylistsView: View {
         guard !loading else { return }
         loading = true
         let c = cat
-        Api.shared.playlists(categoryId: c, page: 1, size: 12) { list in
+        Api.shared.playlists(categoryId: c, page: 1, size: 30) { list in
             loading = false
             guard c == cat else { return }
             tiles = list
+            noMore = list.count < 12
+        }
+    }
+
+    private func loadMore() {
+        guard !loading, !loadingMore, !noMore, !tiles.isEmpty else { return }
+        loadingMore = true
+        let c = cat
+        let next = page + 1
+        Api.shared.playlists(categoryId: c, page: next, size: 30) { list in
+            loadingMore = false
+            guard c == cat else { return }
+            let fresh = list.filter { !tiles.map(\.id).contains($0.id) }
+            tiles += fresh
+            page = next
+            noMore = list.isEmpty || fresh.isEmpty
         }
     }
 }
