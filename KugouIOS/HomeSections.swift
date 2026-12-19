@@ -98,18 +98,29 @@ private struct HeroCell: View {
 struct RecentView: View {
     @EnvironmentObject var player: Player
     @EnvironmentObject var store: Store
+    @StateObject private var sel = SelectModel()
+
+    private var list: [Song] { store.recent }
+    private var pickedSongs: [Song] { list.filter { sel.picked.contains($0.hash) } }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                if store.recent.isEmpty {
+                if list.isEmpty {
                     Hint(text: "还没有播放记录，随便点一首歌就有了")
                 } else {
-                    let list = store.recent
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                        SongRow(song: s, index: i, songs: list, large: true)
-                            .padding(.leading, 16)
-                            .padding(.trailing, 16)
+                        SongRow(
+                            song: s,
+                            index: i,
+                            songs: list,
+                            large: true,
+                            selecting: sel.selecting,
+                            selected: sel.picked.contains(s.hash),
+                            onToggleSelect: { sel.toggle(s.hash) }
+                        )
+                        .padding(.leading, 16)
+                        .padding(.trailing, 16)
                     }
                 }
             }
@@ -121,18 +132,25 @@ struct RecentView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 HStack(spacing: 14) {
-                    if !store.recent.isEmpty {
+                    if !list.isEmpty {
                         Button { store.clearRecent() } label: {
                             Image(systemName: "trash").foregroundColor(T.dim)
                         }
+                        .buttonStyle(.plain)
                     }
-                    Button { player.play(store.recent, at: 0, from: "播放历史") } label: {
-                        Image(systemName: "play.fill").foregroundColor(T.accent)
+                    SelectToolbar(sel: sel, allSongs: list) {
+                        player.play(list, at: 0, from: "播放历史")
                     }
-                    .disabled(store.recent.isEmpty)
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if sel.selecting {
+                SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+            }
+        }
+        .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
+        .onDisappear { Player.shared.miniBarHidden = false }
     }
 }
 
@@ -146,40 +164,51 @@ struct NewSongsView: View {
     @State private var loading = false
     @State private var loadingMore = false
     @State private var end = false
+    @StateObject private var sel = SelectModel()
 
     init(initialTab: NewSongArea = .chinese) {
         _tab = State(initialValue: initialTab)
     }
 
     private let areas = NewSongArea.homeOrder
+    private var pickedSongs: [Song] { songs.filter { sel.picked.contains($0.hash) } }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(areas) { a in
-                            Button { switchTab(a) } label: {
-                                Text(a.title)
-                                    .font(.system(size: 13, weight: tab == a ? .semibold : .regular))
-                                    .foregroundColor(tab == a ? .white : T.dim)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 7)
-                                    .background(tab == a ? T.accent : T.fill, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
+        VStack(spacing: 0) {
+            // 顶部地区 Tab 固定，不随内容滚动
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(areas) { a in
+                        Button { switchTab(a) } label: {
+                            Text(a.title)
+                                .font(.system(size: 13, weight: tab == a ? .semibold : .regular))
+                                .foregroundColor(tab == a ? .white : T.dim)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 7)
+                                .background(tab == a ? T.accent : T.fill, in: Capsule())
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
 
+            ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                        SongRow(song: s, index: i, songs: songs, large: true)
-                            .padding(.leading, 16)
-                            .padding(.trailing, 16)
-                            .onAppear { if i == songs.count - 1 { loadMore() } }
+                        SongRow(
+                            song: s,
+                            index: i,
+                            songs: songs,
+                            large: true,
+                            selecting: sel.selecting,
+                            selected: sel.picked.contains(s.hash),
+                            onToggleSelect: { sel.toggle(s.hash) }
+                        )
+                        .padding(.leading, 16)
+                        .padding(.trailing, 16)
+                        .onAppear { if i == songs.count - 1 { loadMore() } }
                     }
                 }
 
@@ -194,20 +223,28 @@ struct NewSongsView: View {
                     .buttonStyle(.plain)
                     .disabled(loadingMore)
                 }
+                if songs.isEmpty { Hint(text: loading ? "加载中…" : "没拉到新歌") }
             }
-            if songs.isEmpty { Hint(text: loading ? "加载中…" : "没拉到新歌") }
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("新歌速递")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { player.play(songs, at: 0, from: "新歌速递") } label: {
-                    Image(systemName: "play.fill").foregroundColor(T.accent)
+                SelectToolbar(sel: sel, allSongs: songs) {
+                    player.play(songs, at: 0, from: "新歌速递")
                 }
-                .disabled(songs.isEmpty)
             }
         }
+        .overlay(alignment: .bottom) {
+            if sel.selecting {
+                SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+            }
+        }
+        .onChange(of: sel.selecting) { v in
+            Player.shared.miniBarHidden = v
+        }
+        .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear { if songs.isEmpty { load() } }
     }
 
@@ -218,6 +255,7 @@ struct NewSongsView: View {
         page = 1
         end = false
         loadingMore = false
+        sel.close()
         load()
     }
 

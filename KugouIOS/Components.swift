@@ -197,3 +197,120 @@ struct Hint: View {
             .padding(.vertical, 30)
     }
 }
+
+// MARK: - 歌曲列表多选（歌单 / 新歌 / 歌手 / 专辑 / 历史 / 收藏 / 下载 / 榜单 通用）
+
+/// 多选状态：勾选集合 + 是否进入多选态
+final class SelectModel: ObservableObject {
+    @Published var selecting = false
+    @Published var picked: Set<String> = []
+
+    func toggle(_ hash: String) {
+        if picked.contains(hash) { picked.remove(hash) } else { picked.insert(hash) }
+    }
+
+    func toggleAll(_ songs: [Song]) {
+        if !songs.isEmpty, picked.count >= songs.count {
+            picked.removeAll()
+        } else {
+            picked = Set(songs.map { $0.hash })
+        }
+    }
+
+    func close() {
+        picked.removeAll()
+        selecting = false
+    }
+}
+
+/// 多选态底部操作条：加到队列 / 下载 / 加到歌单
+struct SelectActionBar: View {
+    @EnvironmentObject var player: Player
+    @EnvironmentObject var store: Store
+    let pickedSongs: [Song]
+    let onDone: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            barButton("加到队列", "text.badge.plus") {
+                guard !pickedSongs.isEmpty else { return }
+                player.enqueue(pickedSongs)
+                onDone()
+            }
+            barButton("下载", "arrow.down.to.line") {
+                pickedSongs.forEach { DL.shared.download($0) }
+                onDone()
+            }
+            barButton("加到歌单", "plus") {
+                guard !pickedSongs.isEmpty else { return }
+                for s in pickedSongs where !store.isFav(s.hash) {
+                    store.favHashes.append(s.hash)
+                }
+                onDone()
+            }
+        }
+        .padding(.top, 10)
+        .padding(.bottom, 6)
+        .background(
+            T.bg.opacity(0.98)
+                .overlay(Rectangle().fill(T.line).frame(height: 0.5), alignment: .top)
+                .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private func barButton(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 19))
+                Text(title).font(.system(size: 12))
+            }
+            .foregroundColor(pickedSongs.isEmpty && title != "加到歌单" ? T.sub : T.text)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 导航栏右侧：常态 播放全部 + 多选入口；多选态 全选 + 完成
+struct SelectToolbar: View {
+    @ObservedObject var sel: SelectModel
+    let allSongs: [Song]
+    var playAction: (() -> Void)? = nil
+
+    private var allPicked: Bool { !allSongs.isEmpty && sel.picked.count >= allSongs.count }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if sel.selecting {
+                Button { sel.toggleAll(allSongs) } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: allPicked ? "checkmark.circle.fill" : "circle")
+                        Text("全选").font(.system(size: 15, weight: .medium))
+                    }
+                    .foregroundColor(T.text)
+                }
+                .buttonStyle(.plain)
+
+                Button { sel.close() } label: {
+                    Text("完成").font(.system(size: 16, weight: .semibold)).foregroundColor(T.accent)
+                }
+                .buttonStyle(.plain)
+            } else {
+                if let playAction {
+                    Button { playAction() } label: {
+                        Image(systemName: "play.fill").foregroundColor(T.accent)
+                    }
+                    .disabled(allSongs.isEmpty)
+                }
+                Button {
+                    sel.picked.removeAll()
+                    sel.selecting = true
+                } label: {
+                    Image(systemName: "list.bullet").foregroundColor(T.dim)
+                }
+                .buttonStyle(.plain)
+                .disabled(allSongs.isEmpty)
+            }
+        }
+    }
+}

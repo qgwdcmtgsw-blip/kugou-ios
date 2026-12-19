@@ -536,10 +536,17 @@ struct PlaylistInfoView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            LinearGradient(
-                colors: [T.peachTop, T.peachBottom],
-                startPoint: .top, endPoint: .bottom
-            )
+            // 背景：封面大图毛玻璃模糊后铺底，仅作背景，前景封面保留清晰大图
+            AsyncImage(url: URL(string: coverBig(info.cover))) { phase in
+                if let img = phase.image {
+                    img.resizable().scaledToFill()
+                } else {
+                    T.fill
+                }
+            }
+            .blur(radius: 40)
+            .overlay(T.bg.opacity(0.72))
+            .clipped()
             .ignoresSafeArea()
 
             ScrollView {

@@ -48,12 +48,15 @@ struct MvCard: View {
 struct ArtistView: View {
     let artist: Artist
 
+    @EnvironmentObject var player: Player
     @State private var songs: [Song] = []
     @State private var albums: [Album] = []
     @State private var tab = 0
     @State private var loading = true
+    @StateObject private var sel = SelectModel()
 
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private var pickedSongs: [Song] { songs.filter { sel.picked.contains($0.hash) } }
 
     var body: some View {
         ScrollView {
@@ -63,9 +66,18 @@ struct ArtistView: View {
                 if tab == 0 {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                            SongRow(song: s, index: i, songs: songs, source: artist.name, large: true)
-                                .padding(.leading, 16)
-                                .padding(.trailing, 16)
+                            SongRow(
+                                song: s,
+                                index: i,
+                                songs: songs,
+                                source: artist.name,
+                                large: true,
+                                selecting: sel.selecting,
+                                selected: sel.picked.contains(s.hash),
+                                onToggleSelect: { sel.toggle(s.hash) }
+                            )
+                            .padding(.leading, 16)
+                            .padding(.trailing, 16)
                         }
                     }
                     if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲") }
@@ -87,6 +99,22 @@ struct ArtistView: View {
         .background(T.bg.ignoresSafeArea())
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if tab == 0 {
+                    SelectToolbar(sel: sel, allSongs: songs) {
+                        player.play(songs, at: 0, from: artist.name)
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if sel.selecting {
+                SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+            }
+        }
+        .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
+        .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear { load() }
     }
 
@@ -147,11 +175,14 @@ struct ArtistView: View {
 struct AlbumView: View {
     let album: Album
 
+    @EnvironmentObject var player: Player
     @State private var detail: Album?
     @State private var songs: [Song] = []
     @State private var loading = true
+    @StateObject private var sel = SelectModel()
 
     private var info: Album { detail ?? album }
+    private var pickedSongs: [Song] { songs.filter { sel.picked.contains($0.hash) } }
 
     var body: some View {
         ScrollView {
@@ -159,9 +190,18 @@ struct AlbumView: View {
                 header
                 LazyVStack(spacing: 0) {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                        SongRow(song: s, index: i, songs: songs, source: info.name, large: true)
-                            .padding(.leading, 16)
-                            .padding(.trailing, 16)
+                        SongRow(
+                            song: s,
+                            index: i,
+                            songs: songs,
+                            source: info.name,
+                            large: true,
+                            selecting: sel.selecting,
+                            selected: sel.picked.contains(s.hash),
+                            onToggleSelect: { sel.toggle(s.hash) }
+                        )
+                        .padding(.leading, 16)
+                        .padding(.trailing, 16)
                     }
                 }
                 if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲") }
@@ -171,6 +211,20 @@ struct AlbumView: View {
         .background(T.bg.ignoresSafeArea())
         .navigationTitle(info.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                SelectToolbar(sel: sel, allSongs: songs) {
+                    player.play(songs, at: 0, from: info.name)
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if sel.selecting {
+                SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+            }
+        }
+        .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
+        .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear { load() }
     }
 

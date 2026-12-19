@@ -439,14 +439,25 @@ struct DailyView: View {
     @EnvironmentObject var player: Player
     @State private var songs: [Song] = []
     @State private var loading = true
+    @StateObject private var sel = SelectModel()
+
+    private var pickedSongs: [Song] { songs.filter { sel.picked.contains($0.hash) } }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                    SongRow(song: s, index: i, songs: songs, large: true)
-                        .padding(.leading, 16)
-                        .padding(.trailing, 16)
+                    SongRow(
+                        song: s,
+                        index: i,
+                        songs: songs,
+                        large: true,
+                        selecting: sel.selecting,
+                        selected: sel.picked.contains(s.hash),
+                        onToggleSelect: { sel.toggle(s.hash) }
+                    )
+                    .padding(.leading, 16)
+                    .padding(.trailing, 16)
                 }
             }
             if songs.isEmpty {
@@ -458,12 +469,18 @@ struct DailyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { player.play(songs, at: 0) } label: {
-                    Image(systemName: "play.fill").foregroundColor(T.accent)
+                SelectToolbar(sel: sel, allSongs: songs) {
+                    player.play(songs, at: 0, from: "每日推荐")
                 }
-                .disabled(songs.isEmpty)
             }
         }
+        .overlay(alignment: .bottom) {
+            if sel.selecting {
+                SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+            }
+        }
+        .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
+        .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear {
             if songs.isEmpty {
                 Api.shared.everyday { list in

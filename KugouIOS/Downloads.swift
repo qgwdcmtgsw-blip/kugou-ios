@@ -107,30 +107,44 @@ final class DL: ObservableObject {
 
 struct DownloadsView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var player: Player
     @ObservedObject var dl = DL.shared
+    @StateObject private var sel = SelectModel()
+
+    private var list: [Song] { store.downloads }
+    private var pickedSongs: [Song] { list.filter { sel.picked.contains($0.hash) } }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
-                if store.downloads.isEmpty {
+                if list.isEmpty {
                     Hint(text: dl.active.isEmpty ? "还没有下载。播放页「更多」里有下载按钮" : "正在下载…")
                 } else {
-                    let list = store.downloads
                     VStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                             HStack(spacing: 4) {
-                                SongRow(song: s, index: i, songs: list, large: true)
-                                Button {
-                                    store.removeDownload(s.hash)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(.system(size: 14))
-                                        .foregroundColor(T.sub)
-                                        .frame(width: 34, height: 34)
+                                SongRow(
+                                    song: s,
+                                    index: i,
+                                    songs: list,
+                                    large: true,
+                                    selecting: sel.selecting,
+                                    selected: sel.picked.contains(s.hash),
+                                    onToggleSelect: { sel.toggle(s.hash) }
+                                )
+                                if !sel.selecting {
+                                    Button {
+                                        store.removeDownload(s.hash)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 14))
+                                            .foregroundColor(T.sub)
+                                            .frame(width: 34, height: 34)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
-                            .padding(.leading, 22)
+                            .padding(.leading, 16)
                             .padding(.trailing, 10)
                         }
                     }
@@ -142,6 +156,20 @@ struct DownloadsView: View {
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("本地音乐")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                SelectToolbar(sel: sel, allSongs: list) {
+                    player.play(list, at: 0, from: "本地音乐")
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if sel.selecting {
+                SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+            }
+        }
+        .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
+        .onDisappear { Player.shared.miniBarHidden = false }
     }
 }
 

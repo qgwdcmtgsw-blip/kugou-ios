@@ -240,22 +240,33 @@ struct MineView: View {
 struct FavoritesView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var player: Player
+    @StateObject private var sel = SelectModel()
+
+    private var list: [Song] {
+        store.recent.filter { store.favHashes.contains($0.hash) }
+    }
+    private var pickedSongs: [Song] { list.filter { sel.picked.contains($0.hash) } }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 if store.favHashes.isEmpty {
                     Hint(text: "还没收藏歌。歌曲行的爱心就是收藏")
+                } else if list.isEmpty {
+                    Hint(text: "收藏过 \(store.favHashes.count) 首，但本机只留了最近播放的歌信息\n放过这些歌之后会显示在这里")
                 } else {
-                    let list = store.recent.filter { store.favHashes.contains($0.hash) }
-                    if list.isEmpty {
-                        Hint(text: "收藏过 \(store.favHashes.count) 首，但本机只留了最近播放的歌信息\n放过这些歌之后会显示在这里")
-                    } else {
-                        ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                            SongRow(song: s, index: i, songs: list, large: true)
-                                .padding(.leading, 16)
-                                .padding(.trailing, 16)
-                        }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                        SongRow(
+                            song: s,
+                            index: i,
+                            songs: list,
+                            large: true,
+                            selecting: sel.selecting,
+                            selected: sel.picked.contains(s.hash),
+                            onToggleSelect: { sel.toggle(s.hash) }
+                        )
+                        .padding(.leading, 16)
+                        .padding(.trailing, 16)
                     }
                 }
             }
@@ -264,6 +275,20 @@ struct FavoritesView: View {
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("我的收藏")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                SelectToolbar(sel: sel, allSongs: list) {
+                    player.play(list, at: 0, from: "我的收藏")
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if sel.selecting {
+                SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+            }
+        }
+        .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
+        .onDisappear { Player.shared.miniBarHidden = false }
     }
 }
 
@@ -368,7 +393,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.30").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.31").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
