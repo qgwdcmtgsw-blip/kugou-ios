@@ -1102,7 +1102,8 @@ struct PlayerLyricPage: View {
         player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
     }
 
-    private var rowH: CGFloat { max(CGFloat(style.fontSize + style.lineSpacing), 24) }
+    /// 每行固定行高：避免字号/行距改动后实际行高与估算不符，导致高亮行不居中
+    private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
     private var stepH: CGFloat { rowH + CGFloat(style.lineSpacing) }
 
     private func centerOffset(_ k: Int) -> CGFloat {
@@ -1174,15 +1175,17 @@ struct PlayerLyricPage: View {
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { v in
+                        // 5 秒内再次滑动：取消待回跳任务，重新计时
+                        returnTask?.cancel()
                         if !dragging {
                             let start = max(0, cur)
                             selIdx = start
                             dragStart = start
                             dragging = true
-                            returnTask?.cancel()
                             offsetY = centerOffset(start)
                         }
-                        let step = Int((v.translation.height / stepH).rounded())
+                        // 上滑（手指上移）翻到后面的歌词：取反 translation 方向
+                        let step = Int((-v.translation.height / stepH).rounded())
                         let n = max(0, min(player.lyric.count - 1, dragStart + step))
                         if n != selIdx {
                             selIdx = n
@@ -1227,8 +1230,8 @@ struct PlayerLyricPage: View {
                 .buttonStyle(.plain)
             }
         }
+        .frame(height: rowH)
         .padding(.horizontal, dragging ? 12 : 0)
-        .padding(.vertical, dragging && i == selIdx ? 8 : 0)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(dragging && i == selIdx ? Color.white.opacity(0.14) : Color.clear)
@@ -1247,11 +1250,11 @@ struct PlayerLyricPage: View {
         }
     }
 
-    /// 松手后停留 1.5 秒，期间没有新的拖动/点击，再回到当前播放高亮行
+    /// 松手后停留 5 秒，期间没有新的拖动/点击再回到当前播放高亮行；期间再次拖动会取消并重新计时
     private func scheduleReturn() {
         returnTask?.cancel()
         returnTask = Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
             await MainActor.run {
                 withAnimation(.easeOut(duration: 0.2)) {
                     dragging = false
