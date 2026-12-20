@@ -524,33 +524,56 @@ final class Api {
         }
     }
 
-    func lyric(hash: String, albumAudioId: String, duration: Int, _ cb: @escaping (String) -> Void) {
+    /// 歌词回调：(歌词明文, 是否为 KRC 逐字格式)
+    func lyric(hash: String, albumAudioId: String, duration: Int, _ cb: @escaping (String, Bool) -> Void) {
         get("/search/lyric", [
             "hash": hash, "album_audio_id": albumAudioId,
             "duration": "\(duration * 1000)", "man": "no", "client": "android",
         ]) { o in
             let cands = jobjs(o, "candidates").isEmpty ? jobjs(oval(o, "data"), "candidates") : jobjs(o, "candidates")
             guard let first = cands.first else {
-                cb("")
+                cb("", false)
                 return
             }
             let id = sval(first, "id", "lyric_id")
             let key = sval(first, "accesskey", "access_key")
-            self.get("/lyric", ["id": id, "accesskey": key, "fmt": "lrc"]) { b in
-                var text = (b?["lyric"] as? String) ?? (b?["lrc"] as? String) ?? ""
-                if text.isEmpty, let c = b?["content"] as? String {
-                    text = c.contains("[") ? c : self.decodeB64(c)
+            // 先取 KRC 逐字歌词，解密失败再兜底 LRC
+            self.fetchLyricRaw(id: id, key: key, fmt: "krc") { raw in
+                if let krc = decryptKrc(raw), !krc.isEmpty {
+                    cb(krc, true)
+                    return
                 }
-                cb(text)
+                self.fetchLyricRaw(id: id, key: key, fmt: "lrc") { lrc in
+                    cb(lrc, false)
+                }
             }
         }
     }
 
-    /// 歌词接口返回的 content 是 base64，解出来是 LRC 文本
-    private func decodeB64(_ s: String) -> String {
-        let t = s.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: "\r", with: "")
-        guard let d = Data(base64Encoded: t, options: .ignoreUnknownCharacters) else { return "" }
-        return String(data: d, encoding: .utf8) ?? ""
+    private func fetchLyricRaw(id: String, key: String, fmt: String, _ cb: @escaping (String) -> Void) {
+        get("/lyric", ["id": id, "accesskey": key, "fmt": fmt]) { b in
+            var text = (b?["lyric"] as? String) ?? (b?["lrc"] as? String) ?? ""
+            if text.isEmpty, let c = b?["content"] as? String {
+                text = c
+            }
+            cb(text)
+        }
+    }
+
+    /// KRC 解密：base64 → 跳过 4 字节魔数 krc1 → 16 字节 key 循环异或 → zlib 解压 → UTF-8
+    private func decryptKrc(_ base64: String) -> String? {
+        guard let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters),
+              data.count > 4 else { return nil }
+        let magic: [UInt8] = [0x6b, 0x72, 0x63, 0x31] // krc1
+        guard data.subdata(in: 0..<4) == Data(magic) else { return nil }
+        let key: [UInt8] = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105]
+        let body = [UInt8](data.subdata(in: 4..<data.count))
+        var xored = [UInt8](repeating: 0, count: body.count)
+        for i in 0..<body.count { xored[i] = body[i] ^ key[i % 16] }
+        guard let inflated = try? NSData(data: Data(xored)).decompressed(using: .zlib),
+              let plain = String(data: inflated as Data, encoding: .utf8),
+              !plain.isEmpty else { return nil }
+        return plain
     }
 
     // MARK: - 私人电台

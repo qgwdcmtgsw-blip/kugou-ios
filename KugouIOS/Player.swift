@@ -5,10 +5,19 @@ import UIKit
 
 // MARK: - 歌词
 
+/// 逐字歌词里的一个字（KRC），offset/duration 相对行起始，单位秒
+struct LyricChar {
+    var offset: Double
+    var duration: Double
+    var text: String
+}
+
 struct LyricLine: Identifiable {
     let id = UUID()
     var time: Double
     var text: String
+    /// 字级时间；LRC 兜底时为 nil，按整行高亮
+    var chars: [LyricChar]? = nil
 }
 
 /// LRC 解析：一行可带多个时间标签
@@ -25,6 +34,35 @@ func parseLrc(_ raw: String) -> [LyricLine] {
         let text = String(rest).trimmingCharacters(in: .whitespaces)
         if text.isEmpty || times.isEmpty { continue }
         for t in times { out.append(LyricLine(time: t, text: text)) }
+    }
+    return out.sorted { $0.time < $1.time }
+}
+
+/// KRC 逐字解析：行头 [行起始毫秒,行持续毫秒]，字块 <偏移毫秒,时长毫秒,0>字
+func parseKrc(_ raw: String) -> [LyricLine] {
+    var out: [LyricLine] = []
+    let headTag = try? NSRegularExpression(pattern: #"^\[(\d+),(\d+)\]"#)
+    let wordTag = try? NSRegularExpression(pattern: #"^\<(\d+),(\d+),\d*\>([^<]*)"#)
+    for line in raw.components(separatedBy: .newlines) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let ns = trimmed as NSString
+        guard let hm = headTag?.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) else { continue }
+        let st = ns.substring(with: hm.range(at: 1)).doubleValue / 1000.0
+        var rest = ns.substring(from: hm.range(at: 0).length)
+        var chars: [LyricChar] = []
+        var text = ""
+        while rest.hasPrefix("<") {
+            let rns = rest as NSString
+            guard let wm = wordTag?.firstMatch(in: rest, range: NSRange(location: 0, length: rns.length)) else { break }
+            let off = rns.substring(with: wm.range(at: 1)).doubleValue / 1000.0
+            let dur = rns.substring(with: wm.range(at: 2)).doubleValue / 1000.0
+            let wtext = rns.substring(with: wm.range(at: 3))
+            if !wtext.isEmpty { chars.append(LyricChar(offset: off, duration: dur, text: wtext)) }
+            text += wtext
+            rest = rns.substring(from: wm.range(at: 0).length)
+        }
+        if text.isEmpty { continue }
+        out.append(LyricLine(time: st, text: text, chars: chars))
     }
     return out.sorted { $0.time < $1.time }
 }
@@ -176,11 +214,11 @@ final class Player: ObservableObject {
         lyric = []
         // 已下载的歌优先读沙盒里缓存的歌词，飞行模式也有词
         if let local = DL.localLyric(song.hash) {
-            lyric = parseLrc(local)
+            lyric = local.isKrc ? parseKrc(local.text) : parseLrc(local.text)
         } else {
-            Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { [weak self] text in
+            Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { [weak self] text, isKrc in
                 guard let self = self, self.current?.hash == song.hash else { return }
-                self.lyric = parseLrc(text)
+                self.lyric = isKrc ? parseKrc(text) : parseLrc(text)
                 self.pushNow(force: true)
             }
         }
@@ -318,7 +356,8 @@ final class Player: ObservableObject {
 
     private func startTimer() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
+        // 挂 common 模式：拖动 UIScrollView 时 RunLoop 切到跟踪模式，默认模式的 Timer 会被冻结
+        let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
             guard let self = self, let item = self.av.currentItem else { return }
             let total = item.duration.seconds
             let now = self.av.currentTime().seconds
@@ -334,6 +373,8 @@ final class Player: ObservableObject {
                 self.pushNow()
             }
         }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 
     // MARK: 锁屏 / 控制中心
@@ -1105,6 +1146,7 @@ struct PlayerLyricPage: View {
                 LyricScrollUIKit(
                     lines: player.lyric,
                     cur: cur,
+                    time: Double(player.currentTime),
                     style: style,
                     onPick: { idx in
                         guard idx >= 0, idx < player.lyric.count else { return }
@@ -1142,6 +1184,8 @@ struct PlayerLyricPage: View {
 private struct LyricScrollUIKit: UIViewRepresentable {
     let lines: [LyricLine]
     let cur: Int
+    /// 当前播放秒数，用于 KRC 逐字点亮
+    let time: Double
     let style: LyricStyle
     let onPick: (Int) -> Void
 
@@ -1158,6 +1202,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
         c.scrollView = sv
         c.lines = lines
         c.cur = cur
+        c.time = time
         c.rebuildRows(style: style)
         c.follow(cur, animated: false)
         return sv
@@ -1169,6 +1214,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
         let linesChanged = c.lines.count != lines.count
         c.lines = lines
         c.cur = cur
+        c.time = time
         if linesChanged {
             c.rebuildRows(style: style)
             c.followCur = -1
@@ -1186,6 +1232,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
         weak var scrollView: UIScrollView?
         var lines: [LyricLine] = []
         var cur: Int = -1
+        var time: Double = 0
         var onPick: (Int) -> Void = { _ in }
 
         /// 浏览/暂停跟随态：手动浏览期间关闭跟进度条自动滚动
@@ -1201,14 +1248,15 @@ private struct LyricScrollUIKit: UIViewRepresentable {
         var timeLabels: [UILabel] = []
         var playButtons: [UIButton] = []
         var bgViews: [UIView] = []
+        /// 每行真实高度 / 起始偏移（累计），长句换行也不漂移
+        var rowHeights: [CGFloat] = []
+        var rowOffsets: [CGFloat] = []
 
         var style: LyricStyle
 
         /// 上下各留半屏占位，保证第一行/最后一行也能停在屏幕中线进入预览态
         private var pad: CGFloat { (scrollView?.bounds.height ?? 300) / 2 }
-        private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
         private var spacing: CGFloat { CGFloat(style.lineSpacing) }
-        private var step: CGFloat { rowH + spacing }
 
         init(onPick: @escaping (Int) -> Void) {
             self.onPick = onPick
@@ -1221,6 +1269,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             rowViews.forEach { $0.removeFromSuperview() }
             rowViews.removeAll(); mainLabels.removeAll(); timeLabels.removeAll()
             playButtons.removeAll(); bgViews.removeAll()
+            rowHeights.removeAll(); rowOffsets.removeAll()
             guard let sv = scrollView else { return }
             for i in 0..<lines.count {
                 let row = UIView()
@@ -1239,6 +1288,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
 
                 let lab = UILabel()
                 lab.numberOfLines = 0
+                lab.lineBreakMode = .byWordWrapping
                 row.addSubview(lab)
 
                 let btn = UIButton(type: .system)
@@ -1261,31 +1311,50 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             refreshRows(style: style)
         }
 
+        /// 按文字真实折行情况测量行高
+        private func measureHeight(_ text: String, width: CGFloat) -> CGFloat {
+            let font = UIFont.systemFont(ofSize: CGFloat(style.fontSize), weight: .semibold)
+            let attr = NSAttributedString(string: text, attributes: [.font: font])
+            let box = attr.boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            return max(box.height, 28)
+        }
+
         func layout(style: LyricStyle) {
             self.style = style
             guard let sv = scrollView, !rowViews.isEmpty else { return }
-            let n = lines.count
-            let contentH = pad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
-            sv.contentSize = CGSize(width: sv.bounds.width, height: contentH)
+            let width = sv.bounds.width
             let baseSide: CGFloat = 26
+            let labelWidth = width - baseSide * 2
+            rowHeights = lines.map { measureHeight($0.text, width: labelWidth) }
+            var y = pad
+            rowOffsets = []
+            for i in 0..<lines.count {
+                rowOffsets.append(y)
+                rowViews[i].frame = CGRect(x: 0, y: y, width: width, height: rowHeights[i])
+                y += rowHeights[i] + spacing
+            }
+            let contentH = pad * 2 + rowHeights.reduce(0, +) + spacing * CGFloat(max(0, lines.count - 1))
+            sv.contentSize = CGSize(width: width, height: contentH)
             for i in rowViews.indices {
                 let row = rowViews[i]
-                row.frame = CGRect(x: 0, y: pad + CGFloat(i) * step, width: sv.bounds.width, height: rowH)
+                let h = rowHeights[i]
                 let mark = paused && i == centerIdx
                 let inset: CGFloat = mark ? 12 : 0
                 let side = baseSide + inset
-                bgViews[i].frame = CGRect(x: side, y: 0, width: row.bounds.width - side * 2, height: rowH)
+                bgViews[i].frame = CGRect(x: side, y: 0, width: row.bounds.width - side * 2, height: h)
                 var x = side
                 let timeW: CGFloat = 34
                 if mark {
-                    timeLabels[i].frame = CGRect(x: x, y: 0, width: timeW, height: rowH)
+                    timeLabels[i].frame = CGRect(x: x, y: 0, width: timeW, height: h)
                     x += timeW + 8
                 }
                 let btnW: CGFloat = 28
-                playButtons[i].frame = CGRect(x: row.bounds.width - side - btnW, y: 0, width: btnW, height: rowH)
+                playButtons[i].frame = CGRect(x: row.bounds.width - side - btnW, y: 0, width: btnW, height: h)
                 let labRight = mark ? side + btnW + 8 : side
                 let labW = row.bounds.width - x - labRight
-                mainLabels[i].frame = CGRect(x: x, y: 0, width: max(0, labW), height: rowH)
+                mainLabels[i].frame = CGRect(x: x, y: 0, width: max(0, labW), height: h)
             }
         }
 
@@ -1293,14 +1362,36 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             self.style = style
             let idx = min(max(style.colorIndex, 0), LyricStyle.palette.count - 1)
             let hi = UIColor(hex: LyricStyle.palette[idx].hex)
+            let dim = UIColor.white.withAlphaComponent(0.55)
+            let baseSize = CGFloat(style.fontSize)
             for i in rowViews.indices {
+                let line = lines[i]
                 let active = paused ? i == centerIdx : i == cur
                 let mark = paused && i == centerIdx
                 let lab = mainLabels[i]
-                let fontSize = active ? CGFloat(style.fontSize) : CGFloat(style.fontSize) - 2
-                lab.font = .systemFont(ofSize: fontSize, weight: active ? .semibold : .regular)
-                lab.textColor = active ? hi : UIColor.white.withAlphaComponent(0.55)
-                lab.text = lines[i].text
+                let size = active ? baseSize : baseSize - 2
+                let weight: UIFont.Weight = active ? .semibold : .regular
+                let font = UIFont.systemFont(ofSize: size, weight: weight)
+
+                if active, let chars = line.chars, !chars.isEmpty {
+                    // KRC 逐字点亮：已唱字高亮，未唱字暗色
+                    let attr = NSMutableAttributedString()
+                    for ch in chars {
+                        let lit = (line.time + ch.offset) <= time
+                        let a = NSAttributedString(string: ch.text, attributes: [
+                            .font: font,
+                            .foregroundColor: lit ? hi : dim
+                        ])
+                        attr.append(a)
+                    }
+                    lab.attributedText = attr
+                } else {
+                    lab.attributedText = nil
+                    lab.font = font
+                    lab.textColor = active ? hi : dim
+                    lab.text = line.text
+                }
+
                 switch style.alignIndex {
                 case 0: lab.textAlignment = .left
                 case 2: lab.textAlignment = .right
@@ -1309,31 +1400,36 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 if paused { lab.textAlignment = .center }
                 timeLabels[i].isHidden = !mark
                 playButtons[i].isHidden = !mark
-                timeLabels[i].text = mmss(Int(lines[i].time))
+                timeLabels[i].text = mmss(Int(line.time))
                 bgViews[i].backgroundColor = mark ? UIColor.white.withAlphaComponent(0.14) : .clear
             }
         }
 
         // MARK: 滚动定位
         private func contentHeight() -> CGFloat {
-            let n = lines.count
-            return pad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
+            pad * 2 + rowHeights.reduce(0, +) + spacing * CGFloat(max(0, lines.count - 1))
         }
 
         func follow(_ idx: Int, animated: Bool) {
-            guard let sv = scrollView, idx >= 0, idx < lines.count else { return }
-            let rowCenter = pad + CGFloat(idx) * step + rowH / 2
+            guard let sv = scrollView, idx >= 0, idx < lines.count, idx < rowOffsets.count else { return }
+            let rowCenter = pad + rowOffsets[idx] + rowHeights[idx] / 2
             let maxY = max(0, contentHeight() - sv.bounds.height)
             let y = min(max(0, rowCenter - sv.bounds.height / 2), maxY)
             sv.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
         }
 
+        /// 遍历行视图，取中心点离屏幕中线最近的一行
         private func nearestIndex(of sv: UIScrollView) -> Int {
-            let n = lines.count
-            guard n > 0 else { return 0 }
+            guard !rowViews.isEmpty else { return 0 }
             let centerY = sv.contentOffset.y + sv.bounds.height / 2
-            let raw = Int(round((centerY - pad - rowH / 2) / step))
-            return max(0, min(n - 1, raw))
+            var best = 0
+            var bestDist = CGFloat.greatestFiniteMagnitude
+            for i in rowViews.indices {
+                let c = rowOffsets[i] + rowHeights[i] / 2
+                let d = abs(c - centerY)
+                if d < bestDist { bestDist = d; best = i }
+            }
+            return best
         }
 
         // MARK: UIScrollViewDelegate

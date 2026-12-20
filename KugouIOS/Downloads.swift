@@ -31,12 +31,17 @@ final class DL: ObservableObject {
         folder().appendingPathComponent(hash + ".lrc").path
     }
 
-    /// 读本地缓存的歌词，没有返回 nil
-    static func localLyric(_ hash: String) -> String? {
+    /// 读本地缓存的歌词：(文本, 是否 KRC 逐字格式)，没有返回 nil
+    static func localLyric(_ hash: String) -> (text: String, isKrc: Bool)? {
         let p = lyricPath(hash: hash)
         guard FileManager.default.fileExists(atPath: p) else { return nil }
-        let t = (try? String(contentsOfFile: p, encoding: .utf8)) ?? ""
-        return t.isEmpty ? nil : t
+        var t = (try? String(contentsOfFile: p, encoding: .utf8)) ?? ""
+        guard !t.isEmpty else { return nil }
+        if t.hasPrefix("#krc\n") {
+            t = String(t.dropFirst("#krc\n".count))
+            return (t, true)
+        }
+        return (t, false)
     }
 
     /// 磁盘上的本地封面路径，没有返回 nil
@@ -78,9 +83,10 @@ final class DL: ObservableObject {
                         cover = cp
                     }
                 }
-                Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { text in
+                Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { text, isKrc in
                     if !text.isEmpty {
-                        try? text.write(toFile: DL.lyricPath(hash: song.hash), atomically: true, encoding: .utf8)
+                        let content = isKrc ? "#krc\n" + text : text
+                        try? content.write(toFile: DL.lyricPath(hash: song.hash), atomically: true, encoding: .utf8)
                     }
                 }
 
