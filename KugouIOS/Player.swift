@@ -47,15 +47,15 @@ func parseKrc(_ raw: String) -> [LyricLine] {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         let ns = trimmed as NSString
         guard let hm = headTag?.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) else { continue }
-        let st = ns.substring(with: hm.range(at: 1)).doubleValue / 1000.0
+        let st = (Double(ns.substring(with: hm.range(at: 1))) ?? 0) / 1000.0
         var rest = ns.substring(from: hm.range(at: 0).length)
         var chars: [LyricChar] = []
         var text = ""
         while rest.hasPrefix("<") {
             let rns = rest as NSString
             guard let wm = wordTag?.firstMatch(in: rest, range: NSRange(location: 0, length: rns.length)) else { break }
-            let off = rns.substring(with: wm.range(at: 1)).doubleValue / 1000.0
-            let dur = rns.substring(with: wm.range(at: 2)).doubleValue / 1000.0
+            let off = (Double(rns.substring(with: wm.range(at: 1))) ?? 0) / 1000.0
+            let dur = (Double(rns.substring(with: wm.range(at: 2))) ?? 0) / 1000.0
             let wtext = rns.substring(with: wm.range(at: 3))
             if !wtext.isEmpty { chars.append(LyricChar(offset: off, duration: dur, text: wtext)) }
             text += wtext
