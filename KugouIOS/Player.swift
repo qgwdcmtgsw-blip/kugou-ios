@@ -1204,7 +1204,8 @@ private struct LyricScrollUIKit: UIViewRepresentable {
 
         var style: LyricStyle
 
-        private let topPad: CGFloat = 20
+        /// 上下各留半屏占位，保证第一行/最后一行也能停在屏幕中线进入预览态
+        private var pad: CGFloat { (scrollView?.bounds.height ?? 300) / 2 }
         private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
         private var spacing: CGFloat { CGFloat(style.lineSpacing) }
         private var step: CGFloat { rowH + spacing }
@@ -1264,15 +1265,15 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             self.style = style
             guard let sv = scrollView, !rowViews.isEmpty else { return }
             let n = lines.count
-            let contentH = topPad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
+            let contentH = pad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
             sv.contentSize = CGSize(width: sv.bounds.width, height: contentH)
-            let pad: CGFloat = 26
+            let baseSide: CGFloat = 26
             for i in rowViews.indices {
                 let row = rowViews[i]
-                row.frame = CGRect(x: 0, y: topPad + CGFloat(i) * step, width: sv.bounds.width, height: rowH)
+                row.frame = CGRect(x: 0, y: pad + CGFloat(i) * step, width: sv.bounds.width, height: rowH)
                 let mark = paused && i == centerIdx
                 let inset: CGFloat = mark ? 12 : 0
-                let side = pad + inset
+                let side = baseSide + inset
                 bgViews[i].frame = CGRect(x: side, y: 0, width: row.bounds.width - side * 2, height: rowH)
                 var x = side
                 let timeW: CGFloat = 34
@@ -1316,12 +1317,12 @@ private struct LyricScrollUIKit: UIViewRepresentable {
         // MARK: 滚动定位
         private func contentHeight() -> CGFloat {
             let n = lines.count
-            return topPad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
+            return pad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
         }
 
         func follow(_ idx: Int, animated: Bool) {
             guard let sv = scrollView, idx >= 0, idx < lines.count else { return }
-            let rowCenter = topPad + CGFloat(idx) * step + rowH / 2
+            let rowCenter = pad + CGFloat(idx) * step + rowH / 2
             let maxY = max(0, contentHeight() - sv.bounds.height)
             let y = min(max(0, rowCenter - sv.bounds.height / 2), maxY)
             sv.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
@@ -1331,7 +1332,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             let n = lines.count
             guard n > 0 else { return 0 }
             let centerY = sv.contentOffset.y + sv.bounds.height / 2
-            let raw = Int(round((centerY - topPad - rowH / 2) / step))
+            let raw = Int(round((centerY - pad - rowH / 2) / step))
             return max(0, min(n - 1, raw))
         }
 
