@@ -1083,26 +1083,15 @@ struct PlayerChip: View {
     }
 }
 
-// MARK: - 第二屏：全屏歌词（原生 ScrollView，手势观察识别真实拖动，中线行显示时间与播放按钮）
+// MARK: - 第二屏：全屏歌词（纯 UIKit UIScrollView，delegate 可靠识别滚动活动）
 
 struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
     @ObservedObject var style = LyricStyle.shared
 
-    /// 浏览/暂停跟随态：拖动中或松手后 5 秒停留期内为 true；此期间自动跟随关闭
-    @State private var paused = false
-    @State private var centerIdx = 0
-    /// 上一次自动跟随到的歌词行，避免 currentTime 高频刷新重复触发滚动动画
-    @State private var lastFollowCur = -1
-    /// 松手停留 5 秒后回跳高亮行、恢复跟随的任务，滚动/点击时取消
-    @State private var returnTask: Task<Void, Never>?
-
     private var cur: Int {
         player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
     }
-
-    /// 每行固定行高：避免字号/行距改动后实际行高与估算不符
-    private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1113,7 +1102,15 @@ struct PlayerLyricPage: View {
                 Hint(text: player.current == nil ? "还没在放歌" : "这首歌暂时没有歌词")
                 Spacer()
             } else {
-                lyricScroll
+                LyricScrollUIKit(
+                    lines: player.lyric,
+                    cur: cur,
+                    style: style,
+                    onPick: { idx in
+                        guard idx >= 0, idx < player.lyric.count else { return }
+                        player.seekTo(sec: player.lyric[idx].time)
+                    }
+                )
             }
         }
     }
@@ -1139,141 +1136,270 @@ struct PlayerLyricPage: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
     }
-
-    private var lyricScroll: some View {
-        ScrollViewReader { proxy in
-            GeometryReader { geo in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: CGFloat(style.lineSpacing)) {
-                        ForEach(Array(player.lyric.enumerated()), id: \.element.id) { i, l in
-                            rowView(i: i, l: l)
-                                .id(l.id)
-                        }
-                    }
-                    .padding(.horizontal, 26)
-                    .padding(.vertical, 20)
-                }
-                .coordinateSpace(name: "lyricScroll")
-                .onPreferenceChange(LyricCenterKey.self) { vals in
-                    // 浏览态才识别中线行；自动跟随滚动忽略，避免误亮
-                    guard paused else { return }
-                    let mid = geo.size.height / 2
-                    guard let best = vals.min(by: { abs($0.y - mid) < abs($1.y - mid) }) else { return }
-                    centerIdx = best.idx
-                }
-                // 容器层并行观察手指拖动：只观察、不拦截原生滚动
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 1)
-                        .onChanged { _ in
-                            if !paused {
-                                // 起手：进入浏览态，取消待回跳任务与旧跟随动画
-                                paused = true
-                                returnTask?.cancel()
-                            }
-                        }
-                        .onEnded { _ in
-                            // 松手不立即退出浏览态，交由 5 秒停留任务恢复跟随
-                            scheduleReturn(proxy: proxy)
-                        }
-                )
-            }
-            .onChange(of: player.current?.name) { _ in
-                lastFollowCur = -1
-            }
-            .onChange(of: player.currentTime) { _ in
-                // 浏览/停留期一律不跟随；且只在当前行索引真正变化时滚动
-                guard !paused, cur >= 0, cur < player.lyric.count else { return }
-                guard cur != lastFollowCur else { return }
-                lastFollowCur = cur
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    proxy.scrollTo(player.lyric[cur].id, anchor: .center)
-                }
-            }
-        }
-    }
-
-    private func rowView(i: Int, l: LyricLine) -> some View {
-        let active = paused ? i == centerIdx : i == cur
-        let showMark = paused && i == centerIdx
-        return HStack(alignment: .center, spacing: 8) {
-            if showMark {
-                Text(mmss(Int(l.time)))
-                    .font(.system(size: 10))
-                    .foregroundColor(.white.opacity(0.60))
-                    .frame(width: 34, alignment: .leading)
-            }
-            Text(l.text)
-                .font(.system(size: active ? CGFloat(style.fontSize) : CGFloat(style.fontSize) - 2,
-                              weight: active ? .semibold : .regular))
-                .foregroundColor(active ? style.highlight : Color.white.opacity(0.55))
-                .frame(maxWidth: .infinity,
-                       alignment: paused ? .center : style.frameAlign)
-                .multilineTextAlignment(paused ? .center : style.textAlignment)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    // 只有浏览态点中线这一行才跳转；普通点按不 seek
-                    if paused, i == centerIdx { pickPlay() }
-                }
-            if showMark {
-                Button { pickPlay() } label: {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(height: rowH)
-        .padding(.horizontal, paused ? 12 : 0)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(showMark ? Color.white.opacity(0.14) : Color.clear)
-        )
-        .background(GeometryReader { g in
-            Color.clear.preference(
-                key: LyricCenterKey.self,
-                value: [LyricCenter(idx: i, y: g.frame(in: .named("lyricScroll")).midY)]
-            )
-        })
-    }
-
-    private func pickPlay() {
-        returnTask?.cancel()
-        if centerIdx >= 0, centerIdx < player.lyric.count {
-            player.seekTo(sec: player.lyric[centerIdx].time)
-        }
-        paused = false
-        lastFollowCur = -1
-    }
-
-    /// 松手停留 5 秒后回到当前播放高亮行；期间继续滑动会取消并重计时
-    private func scheduleReturn(proxy: ScrollViewProxy) {
-        returnTask?.cancel()
-        returnTask = Task {
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            await MainActor.run {
-                paused = false
-                lastFollowCur = -1
-                guard cur >= 0, cur < player.lyric.count else { return }
-                withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo(player.lyric[cur].id, anchor: .center)
-                }
-            }
-        }
-    }
 }
 
-/// 每行上报的中线位置（歌词滚动坐标空间内）
-private struct LyricCenter: Equatable {
-    let idx: Int
-    let y: CGFloat
-}
+/// 纯 UIKit 歌词滚动：UIScrollView + 手动构建行视图，不嵌套 UIHostingController
+private struct LyricScrollUIKit: UIViewRepresentable {
+    let lines: [LyricLine]
+    let cur: Int
+    let style: LyricStyle
+    let onPick: (Int) -> Void
 
-private struct LyricCenterKey: PreferenceKey {
-    static var defaultValue: [LyricCenter] = []
-    static func reduce(value: inout [LyricCenter], nextValue: () -> [LyricCenter]) {
-        value.append(contentsOf: nextValue())
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let sv = UIScrollView()
+        sv.delegate = context.coordinator
+        sv.showsVerticalScrollIndicator = false
+        sv.alwaysBounceVertical = true
+        sv.contentInsetAdjustmentBehavior = .never
+        sv.backgroundColor = .clear
+        let c = context.coordinator
+        c.scrollView = sv
+        c.lines = lines
+        c.cur = cur
+        c.rebuildRows(style: style)
+        c.follow(cur, animated: false)
+        return sv
+    }
+
+    func updateUIView(_ sv: UIScrollView, context: Context) {
+        let c = context.coordinator
+        c.onPick = onPick
+        let linesChanged = c.lines.count != lines.count
+        c.lines = lines
+        c.cur = cur
+        if linesChanged {
+            c.rebuildRows(style: style)
+            c.followCur = -1
+        }
+        c.layout(style: style)
+        c.refreshRows(style: style)
+        // 非浏览态才跟随进度条；且只在当前行索引变化时滚动
+        if !c.paused, cur >= 0, cur < lines.count, cur != c.followCur {
+            c.followCur = cur
+            c.follow(cur, animated: true)
+        }
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        weak var scrollView: UIScrollView?
+        var lines: [LyricLine] = []
+        var cur: Int = -1
+        var onPick: (Int) -> Void = { _ in }
+
+        /// 浏览/暂停跟随态：手动浏览期间关闭跟进度条自动滚动
+        var paused = false
+        /// 手指拖动或惯性减速中
+        var dragging = false
+        var centerIdx = 0
+        var followCur = -1
+        var idleWork: DispatchWorkItem?
+
+        var rowViews: [UIView] = []
+        var mainLabels: [UILabel] = []
+        var timeLabels: [UILabel] = []
+        var playButtons: [UIButton] = []
+        var bgViews: [UIView] = []
+
+        var style: LyricStyle
+
+        private let topPad: CGFloat = 20
+        private var rowH: CGFloat { max(CGFloat(style.fontSize) + 14, 28) }
+        private var spacing: CGFloat { CGFloat(style.lineSpacing) }
+        private var step: CGFloat { rowH + spacing }
+
+        init(onPick: @escaping (Int) -> Void) {
+            self.onPick = onPick
+            self.style = LyricStyle.shared
+        }
+
+        // MARK: 行视图构建
+        func rebuildRows(style: LyricStyle) {
+            self.style = style
+            rowViews.forEach { $0.removeFromSuperview() }
+            rowViews.removeAll(); mainLabels.removeAll(); timeLabels.removeAll()
+            playButtons.removeAll(); bgViews.removeAll()
+            guard let sv = scrollView else { return }
+            for i in 0..<lines.count {
+                let row = UIView()
+                row.tag = i
+
+                let bg = UIView()
+                bg.layer.cornerRadius = 8
+                bg.backgroundColor = .clear
+                row.addSubview(bg)
+
+                let time = UILabel()
+                time.font = .systemFont(ofSize: 10)
+                time.textColor = UIColor.white.withAlphaComponent(0.6)
+                time.isHidden = true
+                row.addSubview(time)
+
+                let lab = UILabel()
+                lab.numberOfLines = 0
+                row.addSubview(lab)
+
+                let btn = UIButton(type: .system)
+                btn.tag = i
+                btn.setImage(UIImage(systemName: "play.fill"), for: .normal)
+                btn.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
+                btn.tintColor = UIColor.white.withAlphaComponent(0.85)
+                btn.addTarget(self, action: #selector(playTapped(_:)), for: .touchUpInside)
+                btn.isHidden = true
+                row.addSubview(btn)
+
+                let tap = UITapGestureRecognizer(target: self, action: #selector(rowTapped(_:)))
+                row.addGestureRecognizer(tap)
+
+                sv.addSubview(row)
+                rowViews.append(row); bgViews.append(bg); timeLabels.append(time)
+                mainLabels.append(lab); playButtons.append(btn)
+            }
+            layout(style: style)
+            refreshRows(style: style)
+        }
+
+        func layout(style: LyricStyle) {
+            self.style = style
+            guard let sv = scrollView, !rowViews.isEmpty else { return }
+            let n = lines.count
+            let contentH = topPad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
+            sv.contentSize = CGSize(width: sv.bounds.width, height: contentH)
+            let pad: CGFloat = 26
+            for i in rowViews.indices {
+                let row = rowViews[i]
+                row.frame = CGRect(x: 0, y: topPad + CGFloat(i) * step, width: sv.bounds.width, height: rowH)
+                let mark = paused && i == centerIdx
+                let inset: CGFloat = mark ? 12 : 0
+                let side = pad + inset
+                bgViews[i].frame = CGRect(x: side, y: 0, width: row.bounds.width - side * 2, height: rowH)
+                var x = side
+                let timeW: CGFloat = 34
+                if mark {
+                    timeLabels[i].frame = CGRect(x: x, y: 0, width: timeW, height: rowH)
+                    x += timeW + 8
+                }
+                let btnW: CGFloat = 28
+                playButtons[i].frame = CGRect(x: row.bounds.width - side - btnW, y: 0, width: btnW, height: rowH)
+                let labRight = mark ? side + btnW + 8 : side
+                let labW = row.bounds.width - x - labRight
+                mainLabels[i].frame = CGRect(x: x, y: 0, width: max(0, labW), height: rowH)
+            }
+        }
+
+        func refreshRows(style: LyricStyle) {
+            self.style = style
+            let idx = min(max(style.colorIndex, 0), LyricStyle.palette.count - 1)
+            let hi = UIColor(hex: LyricStyle.palette[idx].hex)
+            for i in rowViews.indices {
+                let active = paused ? i == centerIdx : i == cur
+                let mark = paused && i == centerIdx
+                let lab = mainLabels[i]
+                let fontSize = active ? CGFloat(style.fontSize) : CGFloat(style.fontSize) - 2
+                lab.font = .systemFont(ofSize: fontSize, weight: active ? .semibold : .regular)
+                lab.textColor = active ? hi : UIColor.white.withAlphaComponent(0.55)
+                lab.text = lines[i].text
+                switch style.alignIndex {
+                case 0: lab.textAlignment = .left
+                case 2: lab.textAlignment = .right
+                default: lab.textAlignment = .center
+                }
+                if paused { lab.textAlignment = .center }
+                timeLabels[i].isHidden = !mark
+                playButtons[i].isHidden = !mark
+                timeLabels[i].text = mmss(Int(lines[i].time))
+                bgViews[i].backgroundColor = mark ? UIColor.white.withAlphaComponent(0.14) : .clear
+            }
+        }
+
+        // MARK: 滚动定位
+        private func contentHeight() -> CGFloat {
+            let n = lines.count
+            return topPad * 2 + CGFloat(n) * rowH + CGFloat(max(0, n - 1)) * spacing
+        }
+
+        func follow(_ idx: Int, animated: Bool) {
+            guard let sv = scrollView, idx >= 0, idx < lines.count else { return }
+            let rowCenter = topPad + CGFloat(idx) * step + rowH / 2
+            let maxY = max(0, contentHeight() - sv.bounds.height)
+            let y = min(max(0, rowCenter - sv.bounds.height / 2), maxY)
+            sv.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
+        }
+
+        private func nearestIndex(of sv: UIScrollView) -> Int {
+            let n = lines.count
+            guard n > 0 else { return 0 }
+            let centerY = sv.contentOffset.y + sv.bounds.height / 2
+            let raw = Int(round((centerY - topPad - rowH / 2) / step))
+            return max(0, min(n - 1, raw))
+        }
+
+        // MARK: UIScrollViewDelegate
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            dragging = true
+            paused = true
+            idleWork?.cancel()
+            centerIdx = nearestIndex(of: scrollView)
+            layout(style: style)
+            refreshRows(style: style)
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard dragging else { return }
+            centerIdx = nearestIndex(of: scrollView)
+            idleWork?.cancel()   // 滚动活动持续，刷新空闲计时
+            layout(style: style)
+            refreshRows(style: style)
+        }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate {
+                dragging = false
+                startIdle()
+            }
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            dragging = false
+            startIdle()
+        }
+
+        /// 连续 5 秒无滚动活动后退出浏览态、恢复跟随
+        private func startIdle() {
+            idleWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                self.paused = false
+                self.dragging = false
+                self.followCur = -1
+                self.layout(style: self.style)
+                self.refreshRows(style: self.style)
+                self.follow(self.cur, animated: true)
+            }
+            idleWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+        }
+
+        // MARK: 点选
+        @objc private func rowTapped(_ g: UITapGestureRecognizer) {
+            guard let row = g.view, paused, row.tag == centerIdx else { return }
+            pick(row.tag)
+        }
+
+        @objc private func playTapped(_ b: UIButton) {
+            pick(b.tag)
+        }
+
+        private func pick(_ i: Int) {
+            idleWork?.cancel()
+            onPick(i)
+            paused = false
+            dragging = false
+            followCur = -1
+            layout(style: style)
+            refreshRows(style: style)
+        }
     }
 }
 
