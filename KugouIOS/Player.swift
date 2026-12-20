@@ -1089,14 +1089,12 @@ struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
     @ObservedObject var style = LyricStyle.shared
 
-    /// 手指正在拖动（真实手势）；程序自动滚动不置位
-    @State private var dragging = false
-    /// 浏览态：拖动中或松手停留期内
-    @State private var browsing = false
+    /// 浏览/暂停跟随态：拖动中或松手后 5 秒停留期内为 true；此期间自动跟随关闭
+    @State private var paused = false
     @State private var centerIdx = 0
     /// 上一次自动跟随到的歌词行，避免 currentTime 高频刷新重复触发滚动动画
     @State private var lastFollowCur = -1
-    /// 松手停留 5 秒后回跳高亮行的任务，滚动/点击时取消
+    /// 松手停留 5 秒后回跳高亮行、恢复跟随的任务，滚动/点击时取消
     @State private var returnTask: Task<Void, Never>?
 
     private var cur: Int {
@@ -1157,25 +1155,24 @@ struct PlayerLyricPage: View {
                 }
                 .coordinateSpace(name: "lyricScroll")
                 .onPreferenceChange(LyricCenterKey.self) { vals in
-                    // 只有真实手指拖动时才识别中线行；自动跟随滚动忽略，避免误亮
-                    guard dragging else { return }
+                    // 浏览态才识别中线行；自动跟随滚动忽略，避免误亮
+                    guard paused else { return }
                     let mid = geo.size.height / 2
                     guard let best = vals.min(by: { abs($0.y - mid) < abs($1.y - mid) }) else { return }
                     centerIdx = best.idx
-                    browsing = true
                 }
                 // 容器层并行观察手指拖动：只观察、不拦截原生滚动
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 1)
                         .onChanged { _ in
-                            if !dragging {
-                                dragging = true
-                                browsing = true
+                            if !paused {
+                                // 起手：进入浏览态，取消待回跳任务与旧跟随动画
+                                paused = true
                                 returnTask?.cancel()
                             }
                         }
                         .onEnded { _ in
-                            dragging = false
+                            // 松手不立即退出浏览态，交由 5 秒停留任务恢复跟随
                             scheduleReturn(proxy: proxy)
                         }
                 )
@@ -1184,8 +1181,8 @@ struct PlayerLyricPage: View {
                 lastFollowCur = -1
             }
             .onChange(of: player.currentTime) { _ in
-                // 手势中或停留浏览态一律不跟随；且只在当前行索引真正变化时滚动
-                guard !dragging, !browsing, cur >= 0, cur < player.lyric.count else { return }
+                // 浏览/停留期一律不跟随；且只在当前行索引真正变化时滚动
+                guard !paused, cur >= 0, cur < player.lyric.count else { return }
                 guard cur != lastFollowCur else { return }
                 lastFollowCur = cur
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -1196,8 +1193,8 @@ struct PlayerLyricPage: View {
     }
 
     private func rowView(i: Int, l: LyricLine) -> some View {
-        let active = browsing ? i == centerIdx : i == cur
-        let showMark = browsing && i == centerIdx
+        let active = paused ? i == centerIdx : i == cur
+        let showMark = paused && i == centerIdx
         return HStack(alignment: .center, spacing: 8) {
             if showMark {
                 Text(mmss(Int(l.time)))
@@ -1210,12 +1207,12 @@ struct PlayerLyricPage: View {
                               weight: active ? .semibold : .regular))
                 .foregroundColor(active ? style.highlight : Color.white.opacity(0.55))
                 .frame(maxWidth: .infinity,
-                       alignment: browsing ? .center : style.frameAlign)
-                .multilineTextAlignment(browsing ? .center : style.textAlignment)
+                       alignment: paused ? .center : style.frameAlign)
+                .multilineTextAlignment(paused ? .center : style.textAlignment)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     // 只有浏览态点中线这一行才跳转；普通点按不 seek
-                    if browsing, i == centerIdx { pickPlay() }
+                    if paused, i == centerIdx { pickPlay() }
                 }
             if showMark {
                 Button { pickPlay() } label: {
@@ -1228,7 +1225,7 @@ struct PlayerLyricPage: View {
             }
         }
         .frame(height: rowH)
-        .padding(.horizontal, browsing ? 12 : 0)
+        .padding(.horizontal, paused ? 12 : 0)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(showMark ? Color.white.opacity(0.14) : Color.clear)
@@ -1246,8 +1243,7 @@ struct PlayerLyricPage: View {
         if centerIdx >= 0, centerIdx < player.lyric.count {
             player.seekTo(sec: player.lyric[centerIdx].time)
         }
-        browsing = false
-        dragging = false
+        paused = false
         lastFollowCur = -1
     }
 
@@ -1257,8 +1253,7 @@ struct PlayerLyricPage: View {
         returnTask = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             await MainActor.run {
-                browsing = false
-                dragging = false
+                paused = false
                 lastFollowCur = -1
                 guard cur >= 0, cur < player.lyric.count else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
