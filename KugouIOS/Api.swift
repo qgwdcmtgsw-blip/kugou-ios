@@ -554,10 +554,18 @@ final class Api {
         get("/lyric", ["id": id, "accesskey": key, "fmt": fmt]) { b in
             var text = (b?["lyric"] as? String) ?? (b?["lrc"] as? String) ?? ""
             if text.isEmpty, let c = b?["content"] as? String {
-                text = c
+                // LRC 的 content 是 base64；KRC 保持密文交给 decryptKrc 处理
+                text = fmt == "lrc" ? (c.contains("[") ? c : Self.decodeB64(c)) : c
             }
             cb(text)
         }
+    }
+
+    /// base64 解码（LRC content 用）
+    private static func decodeB64(_ s: String) -> String {
+        let t = s.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: "\r", with: "")
+        guard let d = Data(base64Encoded: t, options: .ignoreUnknownCharacters) else { return "" }
+        return String(data: d, encoding: .utf8) ?? ""
     }
 
     /// KRC 解密：base64 → 跳过 4 字节魔数 krc1 → 16 字节 key 循环异或 → zlib 解压 → UTF-8
