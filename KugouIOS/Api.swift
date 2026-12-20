@@ -539,6 +539,11 @@ final class Api {
             let key = sval(first, "accesskey", "access_key")
             // 先取 KRC 逐字歌词，解密失败再兜底 LRC
             self.fetchLyricRaw(id: id, key: key, fmt: "krc") { raw in
+                // 服务端直接回明文 KRC（行头 [起,持续] + <偏移,时长>字块）时直接用
+                if raw.contains("<") && raw.contains("]") {
+                    cb(raw, true)
+                    return
+                }
                 if let krc = self.decryptKrc(raw), !krc.isEmpty {
                     cb(krc, true)
                     return

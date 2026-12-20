@@ -89,6 +89,8 @@ final class LyricStyle: ObservableObject {
     @Published var colorIndex: Int { didSet { d.set(colorIndex, forKey: "lyricColorIndex") } }
     /// 0 左 1 中 2 右
     @Published var alignIndex: Int { didSet { d.set(alignIndex, forKey: "lyricAlignIndex") } }
+    /// 是否开启 KRC 逐字点亮
+    @Published var perChar: Bool { didSet { d.set(perChar, forKey: "lyricPerChar") } }
 
     private var d: UserDefaults { .standard }
 
@@ -119,6 +121,7 @@ final class LyricStyle: ObservableObject {
         fontSize = u.object(forKey: "lyricFontSize") as? Double ?? 17
         colorIndex = u.object(forKey: "lyricColorIndex") as? Int ?? 0
         alignIndex = u.object(forKey: "lyricAlignIndex") as? Int ?? 1
+        perChar = (u.object(forKey: "lyricPerChar") as? Bool) ?? true
     }
 }
 
@@ -129,6 +132,8 @@ final class Player: ObservableObject {
     @Published var playing = false
     @Published var progress: Double = 0
     @Published var currentTime: Int = 0
+    /// 精确到小数的播放秒数，用于 KRC 逐字点亮
+    @Published var rawTime: Double = 0
     @Published var duration: Int = 0
     @Published var showFull = false
     @Published var loading = false
@@ -210,6 +215,7 @@ final class Player: ObservableObject {
         loading = true
         progress = 0
         currentTime = 0
+        rawTime = 0
         duration = max(song.duration, 0)
         lyric = []
         // 已下载的歌优先读沙盒里缓存的歌词，飞行模式也有词
@@ -350,6 +356,7 @@ final class Player: ObservableObject {
             DispatchQueue.main.async {
                 self.progress = t / total
                 self.currentTime = Int(t)
+                self.rawTime = t
             }
         }
     }
@@ -364,6 +371,7 @@ final class Player: ObservableObject {
             guard total.isFinite, total > 0, now.isFinite else { return }
             self.progress = min(max(now / total, 0), 1)
             self.currentTime = Int(now)
+            self.rawTime = now
             self.duration = Int(total)
             let isPlaying = self.av.timeControlStatus == .playing
             if isPlaying != self.playing {
@@ -1131,7 +1139,7 @@ struct PlayerLyricPage: View {
     @ObservedObject var style = LyricStyle.shared
 
     private var cur: Int {
-        player.lyric.lastIndex { $0.time <= Double(player.currentTime) } ?? -1
+        player.lyric.lastIndex { $0.time <= player.rawTime } ?? -1
     }
 
     var body: some View {
@@ -1146,7 +1154,7 @@ struct PlayerLyricPage: View {
                 LyricScrollUIKit(
                     lines: player.lyric,
                     cur: cur,
-                    time: Double(player.currentTime),
+                    time: player.rawTime,
                     style: style,
                     onPick: { idx in
                         guard idx >= 0, idx < player.lyric.count else { return }
@@ -1311,14 +1319,16 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             refreshRows(style: style)
         }
 
-        /// 按文字真实折行情况测量行高
+        /// 用 UILabel 实测折行高度：单行就是单行高，只有超长句才折行
         private func measureHeight(_ text: String, width: CGFloat) -> CGFloat {
-            let font = UIFont.systemFont(ofSize: CGFloat(style.fontSize), weight: .semibold)
-            let attr = NSAttributedString(string: text, attributes: [.font: font])
-            let box = attr.boundingRect(
-                with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-            return max(box.height, 28)
+            let font = UIFont.systemFont(ofSize: CGFloat(style.fontSize), weight: .regular)
+            let lab = UILabel()
+            lab.font = font
+            lab.numberOfLines = 0
+            lab.lineBreakMode = .byWordWrapping
+            lab.text = text
+            let size = lab.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            return max(ceil(size.height), 24)
         }
 
         func layout(style: LyricStyle) {
@@ -1373,7 +1383,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 let weight: UIFont.Weight = active ? .semibold : .regular
                 let font = UIFont.systemFont(ofSize: size, weight: weight)
 
-                if active, let chars = line.chars, !chars.isEmpty {
+                if active, style.perChar, let chars = line.chars, !chars.isEmpty {
                     // KRC 逐字点亮：已唱字高亮，未唱字暗色
                     let attr = NSMutableAttributedString()
                     for ch in chars {
@@ -1398,6 +1408,11 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 default: lab.textAlignment = .center
                 }
                 if paused { lab.textAlignment = .center }
+                // 文字在行高内垂直居中，避免紧凑行里高亮偏上
+                let rowH = rowViews[i].bounds.height
+                let th = lab.sizeThatFits(CGSize(width: lab.frame.width, height: .greatestFiniteMagnitude)).height
+                lab.frame = CGRect(x: lab.frame.minX, y: max(0, (rowH - th) / 2),
+                                   width: lab.frame.width, height: max(th, rowH))
                 timeLabels[i].isHidden = !mark
                 playButtons[i].isHidden = !mark
                 timeLabels[i].text = mmss(Int(line.time))
@@ -1412,7 +1427,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
 
         func follow(_ idx: Int, animated: Bool) {
             guard let sv = scrollView, idx >= 0, idx < lines.count, idx < rowOffsets.count else { return }
-            let rowCenter = pad + rowOffsets[idx] + rowHeights[idx] / 2
+            let rowCenter = rowOffsets[idx] + rowHeights[idx] / 2
             let maxY = max(0, contentHeight() - sv.bounds.height)
             let y = min(max(0, rowCenter - sv.bounds.height / 2), maxY)
             sv.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
@@ -1532,6 +1547,7 @@ struct LyricSettingsPanel: View {
 
             colorRow
             alignRow
+            perCharRow
         }
         .padding(.bottom, 24)
         .background(Color(hex: 0x16191F),
@@ -1621,6 +1637,21 @@ struct LyricSettingsPanel: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 6)
+    }
+
+    private var perCharRow: some View {
+        HStack(spacing: 10) {
+            Text("逐字歌词")
+                .font(.system(size: 13))
+                .foregroundColor(.white.opacity(0.70))
+                .frame(width: 52, alignment: .leading)
+            Toggle("", isOn: $style.perChar)
+                .tint(T.accent)
+                .labelsHidden()
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 18)
         .padding(.top, 6)
