@@ -10,9 +10,9 @@ struct Song: Identifiable, Equatable, Codable {
     var duration: Int
     var cover: String
     var albumAudioId: String
-    var albumId: String
     /// 歌词搜索关联用的 mixsongid（ID/MixSongID），与评论/排行用的 albumAudioId 区分
     var mixSongId: String? = nil
+    var albumId: String
     /// 已下载时指向沙盒里的本地文件，边下边播/离线播放用
     var localFile: String? = nil
     var id: String { hash }
