@@ -1336,6 +1336,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             guard let sv = scrollView, !rowViews.isEmpty else { return }
             let width = sv.bounds.width
             let baseSide: CGFloat = 26
+            let markSide: CGFloat = 5
             let labelWidth = width - baseSide * 2
             rowHeights = lines.map { measureHeight($0.text, width: labelWidth) }
             var y = pad
@@ -1351,8 +1352,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 let row = rowViews[i]
                 let h = rowHeights[i]
                 let mark = paused && i == centerIdx
-                let inset: CGFloat = mark ? 12 : 0
-                let side = baseSide + inset
+                let side: CGFloat = mark ? markSide : baseSide
                 bgViews[i].frame = CGRect(x: side, y: 0, width: row.bounds.width - side * 2, height: h)
                 var x = side
                 let timeW: CGFloat = 34
@@ -1408,11 +1408,22 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 default: lab.textAlignment = .center
                 }
                 if paused { lab.textAlignment = .center }
-                // 文字在行高内垂直居中，避免紧凑行里高亮偏上
+                // 主歌词、时间标签、按钮在行高内垂直居中，三者对齐到同一条水平线
                 let rowH = rowViews[i].bounds.height
                 let th = lab.sizeThatFits(CGSize(width: lab.frame.width, height: .greatestFiniteMagnitude)).height
                 lab.frame = CGRect(x: lab.frame.minX, y: max(0, (rowH - th) / 2),
                                    width: lab.frame.width, height: max(th, rowH))
+                if mark {
+                    let tlab = timeLabels[i]
+                    let tsize = tlab.sizeThatFits(CGSize(width: 34, height: .greatestFiniteMagnitude))
+                    tlab.frame = CGRect(x: tlab.frame.minX, y: max(0, (rowH - tsize.height) / 2),
+                                         width: tlab.frame.width, height: tsize.height)
+                    let btn = playButtons[i]
+                    btn.sizeToFit()
+                    let bsize = btn.frame.size
+                    btn.frame = CGRect(x: btn.frame.minX, y: max(0, (rowH - bsize.height) / 2),
+                                        width: bsize.width, height: bsize.height)
+                }
                 timeLabels[i].isHidden = !mark
                 playButtons[i].isHidden = !mark
                 timeLabels[i].text = mmss(Int(line.time))
