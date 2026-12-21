@@ -160,6 +160,9 @@ final class Player: ObservableObject {
     private let av = AVPlayer()
     private var timer: Timer?
     private var endObserver: NSObjectProtocol?
+    /// 换歌/切音质后预约的「就绪再定位」：不等整首下载，item 首帧就绪即补做 seek
+    private var pendingSeek: Double?
+    private var pendingSeekDeadline: Date?
     /// 封面缓存，锁屏信息每秒刷新时不用重复下载
     private var artCache: [String: UIImage] = [:]
     /// 上一次已经推给系统的歌词行，变了才刷新，省电也避开系统限流
@@ -216,6 +219,8 @@ final class Player: ObservableObject {
         progress = 0
         currentTime = 0
         rawTime = 0
+        pendingSeek = nil
+        pendingSeekDeadline = nil
         duration = max(song.duration, 0)
         lyric = []
         // 已下载的歌优先读沙盒里缓存的歌词，飞行模式也有词
@@ -295,11 +300,21 @@ final class Player: ObservableObject {
             self.av.play()
             self.playing = true
             self.startTimer()
-            if pos > 0 {
-                self.av.seek(to: CMTime(seconds: pos, preferredTimescale: 600))
-            }
+            // 不抢在 item 就绪前 seek：预约到首帧就绪后再补定位，避免 FLAC 起流慢时 seek 被丢弃
+            self.schedulePendingSeek(pos)
             self.pushNow(force: true)
         }
+    }
+
+    /// 预约一次「就绪再定位」：pos 为 0 表示从头播，无需 seek；超时 3s 兜底直接定位
+    private func schedulePendingSeek(_ target: Double) {
+        guard target > 0 else {
+            pendingSeek = nil
+            pendingSeekDeadline = nil
+            return
+        }
+        pendingSeek = target
+        pendingSeekDeadline = Date().addingTimeInterval(3)
     }
 
     func toggle() {        if av.timeControlStatus == .playing {
@@ -391,18 +406,17 @@ final class Player: ObservableObject {
         performSeek(target: t, ratio: t / total)
     }
 
-    /// 统一跳转：先放开容差快速定位，稍候回读真实位置，偏差过大再做一次零容差细定位
+    /// 统一跳转：先放开容差快速定位；歌词/进度不按目标值硬写，以播放器真实回读为准，偏差过大再细定位
     private func performSeek(target: Double, ratio: Double) {
         let tol = CMTime(seconds: 0.15, preferredTimescale: 600)
         av.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                 toleranceBefore: tol, toleranceAfter: tol) { [weak self] finished in
             guard let self = self, finished else { return }
             DispatchQueue.main.async {
+                // 进度条跟比例走；歌词/时间不硬写目标位置，等真实回读，避免 FLAC 定位缓冲期歌词先跑、声音后到
                 self.progress = ratio
-                self.currentTime = Int(target)
-                self.rawTime = target
             }
-            // FLAC 远程流帧索引不全，首次落点可能偏；0.25s 后回读真实位置校正
+            // 0.25s 后回读真实位置：FLAC 远程流帧索引不全，落点可能偏；偏差过大再零容差细定位
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self = self, self.av.currentItem != nil else { return }
                 let now = self.av.currentTime().seconds
@@ -423,6 +437,18 @@ final class Player: ObservableObject {
         // 0.1s 高频同步：逐字高亮平滑、seek 后歌词快速回位
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self = self, let item = self.av.currentItem else { return }
+            // 就绪再定位：item 首帧就绪（或超时兜底）后补做跳转，避免起流慢时 seek 被丢弃
+            if let pending = self.pendingSeek {
+                let ready = item.status == .readyToPlay
+                let timedOut = Date() > (self.pendingSeekDeadline ?? Date())
+                if ready || timedOut {
+                    let tol = CMTime(seconds: 0.15, preferredTimescale: 600)
+                    self.av.seek(to: CMTime(seconds: pending, preferredTimescale: 600),
+                                 toleranceBefore: tol, toleranceAfter: tol)
+                    self.pendingSeek = nil
+                    self.pendingSeekDeadline = nil
+                }
+            }
             let total = item.duration.seconds
             let now = self.av.currentTime().seconds
             guard total.isFinite, total > 0, now.isFinite else { return }
