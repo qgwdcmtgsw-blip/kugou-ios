@@ -331,9 +331,25 @@ final class Player: ObservableObject {
 
     func seek(to ratio: Double) {
         guard let item = av.currentItem else { return }
-        let total = item.duration.seconds
-        guard total.isFinite, total > 0 else { return }
+        var total = item.duration.seconds
+        if !total.isFinite || total <= 0 { total = Double(duration) }
+        guard total > 0 else { return }
         let target = total * ratio
+        performSeek(target: target, ratio: ratio)
+    }
+
+    /// 点击歌词行时跳转
+    func seekTo(sec: Double) {
+        guard let item = av.currentItem else { return }
+        var total = item.duration.seconds
+        if !total.isFinite || total <= 0 { total = Double(duration) }
+        guard total > 0 else { return }
+        let t = min(max(sec, 0), total)
+        performSeek(target: t, ratio: t / total)
+    }
+
+    /// 统一跳转：先放开容差快速定位，稍候回读真实位置，偏差过大再做一次零容差细定位
+    private func performSeek(target: Double, ratio: Double) {
         let tol = CMTime(seconds: 0.15, preferredTimescale: 600)
         av.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                 toleranceBefore: tol, toleranceAfter: tol) { [weak self] finished in
@@ -341,26 +357,19 @@ final class Player: ObservableObject {
             DispatchQueue.main.async {
                 self.progress = ratio
                 self.currentTime = Int(target)
-                // 进度条定位后同时回填歌词时间线，避免词停在旧位置
                 self.rawTime = target
             }
-        }
-    }
-
-    /// 点击歌词行时跳转
-    func seekTo(sec: Double) {
-        guard let item = av.currentItem else { return }
-        let total = item.duration.seconds
-        guard total.isFinite, total > 0 else { return }
-        let t = min(max(sec, 0), total)
-        let tol = CMTime(seconds: 0.15, preferredTimescale: 600)
-        av.seek(to: CMTime(seconds: t, preferredTimescale: 600),
-                toleranceBefore: tol, toleranceAfter: tol) { [weak self] finished in
-            guard let self = self, finished else { return }
-            DispatchQueue.main.async {
-                self.progress = t / total
-                self.currentTime = Int(t)
-                self.rawTime = t
+            // FLAC 远程流帧索引不全，首次落点可能偏；0.25s 后回读真实位置校正
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self = self, self.av.currentItem != nil else { return }
+                let now = self.av.currentTime().seconds
+                guard now.isFinite else { return }
+                if abs(now - target) > 0.35 {
+                    self.av.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                                 toleranceBefore: .zero, toleranceAfter: .zero)
+                }
+                self.rawTime = now
+                self.currentTime = Int(now)
             }
         }
     }
@@ -1261,6 +1270,8 @@ private struct LyricScrollUIKit: UIViewRepresentable {
 
         var rowViews: [UIView] = []
         var mainLabels: [UILabel] = []
+        /// 高亮色叠层（KTV 双色扫光），盖在暗色主标签之上
+        var hiLabels: [UILabel] = []
         var timeLabels: [UILabel] = []
         var playButtons: [UIButton] = []
         var bgViews: [UIView] = []
@@ -1279,24 +1290,11 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             self.style = LyricStyle.shared
         }
 
-        /// 两色按 t(0~1) 线性混合，用于逐字平滑扫亮
-        private func mixColor(_ a: UIColor, _ b: UIColor, _ t: CGFloat) -> UIColor {
-            var ra: CGFloat = 0, ga: CGFloat = 0, ba: CGFloat = 0, aa: CGFloat = 0
-            var rb: CGFloat = 0, gb: CGFloat = 0, bb: CGFloat = 0, ab: CGFloat = 0
-            a.getRed(&ra, green: &ga, blue: &ba, alpha: &aa)
-            b.getRed(&rb, green: &gb, blue: &bb, alpha: &ab)
-            let k = min(max(t, 0), 1)
-            return UIColor(red: ra + (rb - ra) * k,
-                           green: ga + (gb - ga) * k,
-                           blue: ba + (bb - ba) * k,
-                           alpha: aa + (ab - aa) * k)
-        }
-
         // MARK: 行视图构建
         func rebuildRows(style: LyricStyle) {
             self.style = style
             rowViews.forEach { $0.removeFromSuperview() }
-            rowViews.removeAll(); mainLabels.removeAll(); timeLabels.removeAll()
+            rowViews.removeAll(); mainLabels.removeAll(); hiLabels.removeAll(); timeLabels.removeAll()
             playButtons.removeAll(); bgViews.removeAll()
             rowHeights.removeAll(); rowOffsets.removeAll()
             guard let sv = scrollView else { return }
@@ -1320,6 +1318,12 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 lab.lineBreakMode = .byWordWrapping
                 row.addSubview(lab)
 
+                let hiLab = UILabel()
+                hiLab.numberOfLines = 0
+                hiLab.lineBreakMode = .byWordWrapping
+                hiLab.isHidden = true
+                row.addSubview(hiLab)
+
                 let btn = UIButton(type: .system)
                 btn.tag = i
                 btn.setImage(UIImage(systemName: "play.fill"), for: .normal)
@@ -1334,7 +1338,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
 
                 sv.addSubview(row)
                 rowViews.append(row); bgViews.append(bg); timeLabels.append(time)
-                mainLabels.append(lab); playButtons.append(btn)
+                mainLabels.append(lab); hiLabels.append(hiLab); playButtons.append(btn)
             }
             layout(style: style)
             refreshRows(style: style)
@@ -1386,6 +1390,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 let labRight = mark ? side + btnW + 8 : side
                 let labW = row.bounds.width - x - labRight
                 mainLabels[i].frame = CGRect(x: x, y: 0, width: max(0, labW), height: h)
+                hiLabels[i].frame = mainLabels[i].frame
             }
         }
 
@@ -1400,47 +1405,66 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 let active = paused ? i == centerIdx : i == cur
                 let mark = paused && i == centerIdx
                 let lab = mainLabels[i]
+                let hiLab = hiLabels[i]
                 let size = active ? baseSize : baseSize - 2
                 let weight: UIFont.Weight = active ? .semibold : .regular
                 let font = UIFont.systemFont(ofSize: size, weight: weight)
+                let rowH = rowViews[i].bounds.height
 
                 if active, !paused, style.perChar, let chars = line.chars, !chars.isEmpty {
-                    // KRC 逐字点亮：按每个字的偏移/时长算 0~1 进度，颜色在暗色→亮色间平滑扫过
-                    let attr = NSMutableAttributedString()
-                    for ch in chars {
+                    // KTV 双色扫光：下层暗色全字，上层高亮色按进度横向裁剪露出，单字可亮一半
+                    let widths = chars.map { ($0.text as NSString).size(withAttributes: [.font: font]).width }
+                    let totalW = widths.reduce(0, +)
+                    var cutX: CGFloat = 0
+                    for (ch, w) in zip(chars, widths) {
                         let start = line.time + ch.offset
                         let end = start + ch.duration
-                        var p: CGFloat = 0
-                        if time >= end { p = 1 }
+                        if time >= end { cutX += w }
                         else if time > start {
-                            p = ch.duration > 0 ? CGFloat((time - start) / ch.duration) : 1
-                        }
-                        let color = mixColor(dim, hi, p)
-                        let a = NSAttributedString(string: ch.text, attributes: [
-                            .font: font,
-                            .foregroundColor: color
-                        ])
-                        attr.append(a)
+                            cutX += w * (ch.duration > 0 ? CGFloat((time - start) / ch.duration) : 1)
+                        } else { break }
                     }
-                    lab.attributedText = attr
+                    let boxX = lab.frame.minX
+                    let boxW = lab.frame.width
+                    var textX = boxX
+                    switch style.alignIndex {
+                    case 0: textX = boxX
+                    case 2: textX = boxX + max(0, boxW - totalW)
+                    default: textX = boxX + max(0, (boxW - totalW) / 2)
+                    }
+                    let th = max(ceil((line.text as NSString).size(withAttributes: [.font: font]).height), 24)
+                    let rect = CGRect(x: textX, y: max(0, (rowH - th) / 2), width: totalW, height: th)
+                    lab.frame = rect; hiLab.frame = rect
+                    lab.attributedText = nil; hiLab.attributedText = nil
+                    lab.font = font; hiLab.font = font
+                    lab.textAlignment = .left; hiLab.textAlignment = .left
+                    lab.textColor = dim; hiLab.textColor = hi
+                    lab.text = line.text; hiLab.text = line.text
+                    if cutX <= 0 {
+                        hiLab.isHidden = true; hiLab.layer.mask = nil
+                    } else {
+                        hiLab.isHidden = false
+                        let mask = CALayer()
+                        mask.frame = CGRect(x: 0, y: 0, width: min(cutX, totalW), height: th)
+                        mask.backgroundColor = UIColor.white.cgColor
+                        hiLab.layer.mask = mask
+                    }
                 } else {
+                    hiLab.isHidden = true; hiLab.layer.mask = nil
                     lab.attributedText = nil
                     lab.font = font
                     lab.textColor = active ? hi : dim
                     lab.text = line.text
+                    switch style.alignIndex {
+                    case 0: lab.textAlignment = .left
+                    case 2: lab.textAlignment = .right
+                    default: lab.textAlignment = .center
+                    }
+                    if paused { lab.textAlignment = .center }
+                    let th = lab.sizeThatFits(CGSize(width: lab.frame.width, height: CGFloat.greatestFiniteMagnitude)).height
+                    lab.frame = CGRect(x: lab.frame.minX, y: max(0, (rowH - th) / 2),
+                                       width: lab.frame.width, height: max(th, rowH))
                 }
-
-                switch style.alignIndex {
-                case 0: lab.textAlignment = .left
-                case 2: lab.textAlignment = .right
-                default: lab.textAlignment = .center
-                }
-                if paused { lab.textAlignment = .center }
-                // 主歌词、时间标签、按钮在行高内垂直居中，三者对齐到同一条水平线
-                let rowH = rowViews[i].bounds.height
-                let th = lab.sizeThatFits(CGSize(width: lab.frame.width, height: CGFloat.greatestFiniteMagnitude)).height
-                lab.frame = CGRect(x: lab.frame.minX, y: max(0, (rowH - th) / 2),
-                                   width: lab.frame.width, height: max(th, rowH))
                 if mark {
                     let tlab = timeLabels[i]
                     let tsize = tlab.sizeThatFits(CGSize(width: 34, height: CGFloat.greatestFiniteMagnitude))
