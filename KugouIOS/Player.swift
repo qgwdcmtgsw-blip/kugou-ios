@@ -222,7 +222,7 @@ final class Player: ObservableObject {
         if let local = DL.localLyric(song.hash) {
             lyric = local.isKrc ? parseKrc(local.text) : parseLrc(local.text)
         } else {
-            Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { [weak self] text, isKrc in
+            Api.shared.lyric(hash: song.hash, mixSongId: song.mixSongId, albumAudioId: song.albumAudioId, name: song.name, singer: song.singer, duration: song.duration) { [weak self] text, isKrc in
                 guard let self = self, self.current?.hash == song.hash else { return }
                 self.lyric = isKrc ? parseKrc(text) : parseLrc(text)
                 self.pushNow(force: true)

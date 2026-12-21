@@ -83,7 +83,7 @@ final class DL: ObservableObject {
                         cover = cp
                     }
                 }
-                Api.shared.lyric(hash: song.hash, albumAudioId: song.albumAudioId, duration: song.duration) { text, isKrc in
+                Api.shared.lyric(hash: song.hash, mixSongId: song.mixSongId, albumAudioId: song.albumAudioId, name: song.name, singer: song.singer, duration: song.duration) { text, isKrc in
                     if !text.isEmpty {
                         let content = isKrc ? "#krc\n" + text : text
                         try? content.write(toFile: DL.lyricPath(hash: song.hash), atomically: true, encoding: .utf8)

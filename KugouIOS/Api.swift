@@ -11,6 +11,8 @@ struct Song: Identifiable, Equatable, Codable {
     var cover: String
     var albumAudioId: String
     var albumId: String
+    /// 歌词搜索关联用的 mixsongid（ID/MixSongID），与评论/排行用的 albumAudioId 区分
+    var mixSongId: String? = nil
     /// 已下载时指向沙盒里的本地文件，边下边播/离线播放用
     var localFile: String? = nil
     var id: String { hash }
@@ -525,13 +527,29 @@ final class Api {
     }
 
     /// 歌词回调：(歌词明文, 是否为 KRC 逐字格式)
-    func lyric(hash: String, albumAudioId: String, duration: Int, _ cb: @escaping (String, Bool) -> Void) {
-        get("/search/lyric", [
-            "hash": hash, "album_audio_id": albumAudioId,
+    /// 歌词搜索按 mixSongId（mixsongid/ID）关联；为空候选时再按「歌名 歌手」兜底重试一次
+    func lyric(hash: String, mixSongId: String?, albumAudioId: String, name: String, singer: String, duration: Int, _ cb: @escaping (String, Bool) -> Void) {
+        let aid = (mixSongId?.isEmpty == false ? mixSongId : albumAudioId) ?? albumAudioId
+        searchLyric(hash: hash, aid: aid, keyword: "", name: name, singer: singer, duration: duration, cb: cb)
+    }
+
+    private func searchLyric(hash: String, aid: String, keyword: String, name: String, singer: String, duration: Int, cb: @escaping (String, Bool) -> Void) {
+        var params: [String: String] = [
+            "hash": hash, "album_audio_id": aid,
             "duration": "\(duration * 1000)", "man": "no", "client": "android",
-        ]) { o in
+        ]
+        if !keyword.isEmpty { params["keyword"] = keyword }
+        get("/search/lyric", params) { o in
             let cands = jobjs(o, "candidates").isEmpty ? jobjs(oval(o, "data"), "candidates") : jobjs(o, "candidates")
             guard let first = cands.first else {
+                // hash/aid 没匹配到时，用歌名+歌手再搜一次
+                if keyword.isEmpty {
+                    let kw = [name, singer].filter { !$0.isEmpty }.joined(separator: " ")
+                    if !kw.isEmpty {
+                        self.searchLyric(hash: hash, aid: aid, keyword: kw, name: name, singer: singer, duration: duration, cb: cb)
+                        return
+                    }
+                }
                 cb("", false)
                 return
             }
@@ -607,6 +625,7 @@ final class Api {
                     duration: secOf(ival(it, "time_length", "timelength")),
                     cover: coverURL(sval(it, "sizable_cover", "cover"), size: "480"),
                     albumAudioId: sval(it, "mixsongid"),
+                    mixSongId: sval(it, "mixsongid", "MixSongID", "ID"),
                     albumId: sval(it, "album_id")
                 )
             }
@@ -631,6 +650,7 @@ final class Api {
                     duration: secOf(ival(it, "duration", "timelength")),
                     cover: coverURL(sval(it, "cover", "sizable_cover")),
                     albumAudioId: sval(it, "album_audio_id", "albumid", "album_id"),
+                    mixSongId: sval(it, "album_audio_id", "mixsongid", "MixSongID", "ID"),
                     albumId: sval(it, "album_id")
                 )
             })
@@ -658,6 +678,7 @@ final class Api {
                     duration: secOf(ival(it, "timelength", "duration", "timelength_high")),
                     cover: coverURL(sval(it, "album_sizable_cover", "cover", "sizable_cover")),
                     albumAudioId: sval(it, "album_audio_id", "audio_id", "albumid"),
+                    mixSongId: sval(it, "album_audio_id", "mixsongid", "MixSongID", "ID"),
                     albumId: sval(it, "album_id", "albumid")
                 )
             })
@@ -760,6 +781,7 @@ final class Api {
             duration: secOf(ival(o, "Duration")),
             cover: coverURL(sval(o, "Image")),
             albumAudioId: sval(o, "MixSongID"),
+            mixSongId: sval(o, "MixSongID", "ID", "mixsongid"),
             albumId: sval(o, "AlbumID")
         )
     }
@@ -776,6 +798,7 @@ final class Api {
             duration: secOf(ival(o, "timelen", "timelength")),
             cover: coverURL(cover),
             albumAudioId: sval(o, "album_audio_id", "mixsongid", "add_mixsongid"),
+            mixSongId: sval(o, "album_audio_id", "mixsongid", "add_mixsongid", "MixSongID", "ID"),
             albumId: sval(alb, "album_id", "id")
         )
     }
@@ -792,6 +815,7 @@ final class Api {
             duration: secOf(ival(info, "duration_128", "duration")),
             cover: coverURL(sval(tp, "union_cover")),
             albumAudioId: sval(o, "album_audio_id", "mixsongid"),
+            mixSongId: sval(o, "album_audio_id", "mixsongid", "MixSongID", "ID"),
             albumId: sval(alb, "album_id")
         )
     }
@@ -1058,6 +1082,7 @@ final class Api {
             duration: secOf(ival(raw, "timelength", "timelen", "time_length", "timelength_320")),
             cover: coverURL(cover),
             albumAudioId: sval(raw, "album_audio_id", "mixsongid", "audio_id"),
+            mixSongId: sval(raw, "album_audio_id", "mixsongid", "MixSongID", "ID"),
             albumId: albId.isEmpty ? sval(raw, "album_id") : albId
         )
     }
@@ -1077,6 +1102,7 @@ final class Api {
             duration: secOf(ival(info, "duration", "duration_128")),
             cover: coverURL(tpCover.isEmpty ? sval(alb, "cover") : tpCover),
             albumAudioId: sval(base, "album_audio_id"),
+            mixSongId: sval(base, "album_audio_id", "mixsongid", "MixSongID", "ID"),
             albumId: sval(base, "album_id")
         )
     }
