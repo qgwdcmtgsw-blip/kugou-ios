@@ -505,7 +505,13 @@ final class Api {
     // MARK: 播放地址 / 歌词
 
     func songUrl(hash: String, _ cb: @escaping (String?) -> Void) {
-        let chain = Store.shared.quality == "128" ? ["128"] : ["flac", "320", "128"]
+        let chain: [String]
+        switch Store.shared.quality {
+        case "128": chain = ["128"]
+        case "320": chain = ["320", "128"]
+        case "flac": chain = ["flac", "320", "128"]
+        default: chain = ["flac", "320", "128"]
+        }
         tryQuality(hash, chain, 0, cb)
     }
 

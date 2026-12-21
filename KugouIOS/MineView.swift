@@ -352,9 +352,14 @@ struct SettingsView: View {
                     Picker("", selection: $quality) {
                         Text("自动").tag("auto")
                         Text("128K").tag("128")
+                        Text("320K").tag("320")
+                        Text("无损").tag("flac")
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: quality) { v in store.quality = v }
+                    .onChange(of: quality) { v in
+                        store.quality = v
+                        Player.shared.reloadCurrent(keepPosition: true)
+                    }
                 }
                 .padding(14)
                 .kCard(14)
@@ -403,7 +408,7 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.50").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 0.4.51").font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

@@ -259,6 +259,49 @@ final class Player: ObservableObject {
         pushNow(force: true)
     }
 
+    // MARK: 音质切换
+
+    static let qualityOrder = ["auto", "128", "320", "flac"]
+    static func qualityLabel(_ q: String) -> String {
+        switch q {
+        case "128": return "128K"
+        case "320": return "320K"
+        case "flac": return "无损"
+        default: return "自动"
+        }
+    }
+
+    /// 播放页胶囊：循环切换音质并按新音质重新拉流，尽量保留当前进度
+    func cycleQuality() {
+        let order = Self.qualityOrder
+        let idx = order.firstIndex(of: Store.shared.quality) ?? 0
+        Store.shared.quality = order[(idx + 1) % order.count]
+        reloadCurrent(keepPosition: true)
+    }
+
+    /// 用当前歌曲重新拉流（切换音质等）；本地已下载文件不换源
+    func reloadCurrent(keepPosition: Bool) {
+        guard let song = current else { return }
+        let pos = keepPosition ? rawTime : 0
+        let filePath = song.localFile ?? DL.path(hash: song.hash)
+        if FileManager.default.fileExists(atPath: filePath) { return }
+        Api.shared.songUrl(hash: song.hash) { [weak self] url in
+            guard let self = self, self.current?.hash == song.hash else { return }
+            guard let s = url, let u = URL(string: s) else {
+                self.playing = false
+                return
+            }
+            self.av.replaceCurrentItem(with: AVPlayerItem(url: u))
+            self.av.play()
+            self.playing = true
+            self.startTimer()
+            if pos > 0 {
+                self.av.seek(to: CMTime(seconds: pos, preferredTimescale: 600))
+            }
+            self.pushNow(force: true)
+        }
+    }
+
     func toggle() {        if av.timeControlStatus == .playing {
             av.pause()
             playing = false
@@ -1066,6 +1109,7 @@ struct PlayerBottomBar: View {
 
 struct PlayerCoverPage: View {
     @ObservedObject var player = Player.shared
+    @ObservedObject var store = Store.shared
     @Binding var page: Int
 
     private var cur: Int {
@@ -1122,7 +1166,10 @@ struct PlayerCoverPage: View {
                             .foregroundColor(.white.opacity(0.72))
                             .lineLimit(1)
                         PlayerChip(text: "关注")
-                        PlayerChip(text: "标准")
+                        Button { player.cycleQuality() } label: {
+                            PlayerChip(text: Player.qualityLabel(store.quality))
+                        }
+                        .buttonStyle(.plain)
                         PlayerChip(text: "3D丽音")
                     }
                 }
@@ -1153,6 +1200,7 @@ struct PlayerChip: View {
 
 struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
+    @ObservedObject var store = Store.shared
     @ObservedObject var style = LyricStyle.shared
 
     private var cur: Int {
@@ -1195,7 +1243,10 @@ struct PlayerLyricPage: View {
                     .foregroundColor(.white.opacity(0.70))
                     .lineLimit(1)
                 PlayerChip(text: "关注")
-                PlayerChip(text: "标准")
+                Button { player.cycleQuality() } label: {
+                    PlayerChip(text: Player.qualityLabel(store.quality))
+                }
+                .buttonStyle(.plain)
                 PlayerChip(text: "3D丽音")
             }
         }
