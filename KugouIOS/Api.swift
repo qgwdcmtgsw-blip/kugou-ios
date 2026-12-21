@@ -574,8 +574,10 @@ final class Api {
     }
 
     private func fetchLyricRaw(id: String, key: String, fmt: String, _ cb: @escaping (String) -> Void) {
-        get("/lyric", ["id": id, "accesskey": key, "fmt": fmt]) { b in
-            var text = (b?["lyric"] as? String) ?? (b?["lrc"] as? String) ?? ""
+        // decode=true 时服务端直接返回解码后的明文（decodeContent），优先取它；
+        // 拿不到再回退本地解密 / base64 解码
+        get("/lyric", ["id": id, "accesskey": key, "fmt": fmt, "decode": "true"]) { b in
+            var text = (b?["decodeContent"] as? String) ?? (b?["lyric"] as? String) ?? (b?["lrc"] as? String) ?? ""
             if text.isEmpty, let c = b?["content"] as? String {
                 // LRC 的 content 是 base64；KRC 保持密文交给 decryptKrc 处理
                 text = fmt == "lrc" ? (c.contains("[") ? c : Self.decodeB64(c)) : c
@@ -601,8 +603,12 @@ final class Api {
         let body = [UInt8](data.subdata(in: 4..<data.count))
         var xored = [UInt8](repeating: 0, count: body.count)
         for i in 0..<body.count { xored[i] = body[i] ^ key[i % 16] }
-        guard let inflated = try? NSData(data: Data(xored)).decompressed(using: .zlib),
-              let plain = String(data: inflated as Data, encoding: .utf8),
+        let xoredData = Data(xored)
+        // 先按 zlib 解压，失败再试 raw deflate
+        let inflated = (try? xoredData.decompressed(using: .zlib))
+            ?? (try? xoredData.decompressed(using: .deflate))
+        guard let inflated,
+              let plain = String(data: inflated, encoding: .utf8),
               !plain.isEmpty else { return nil }
         return plain
     }
