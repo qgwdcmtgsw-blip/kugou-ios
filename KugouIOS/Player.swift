@@ -334,12 +334,15 @@ final class Player: ObservableObject {
         let total = item.duration.seconds
         guard total.isFinite, total > 0 else { return }
         let target = total * ratio
+        let tol = CMTime(seconds: 0.15, preferredTimescale: 600)
         av.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                toleranceBefore: .zero, toleranceAfter: .zero) { finished in
-            guard finished else { return }
+                toleranceBefore: tol, toleranceAfter: tol) { [weak self] finished in
+            guard let self = self, finished else { return }
             DispatchQueue.main.async {
                 self.progress = ratio
                 self.currentTime = Int(target)
+                // 进度条定位后同时回填歌词时间线，避免词停在旧位置
+                self.rawTime = target
             }
         }
     }
@@ -350,9 +353,10 @@ final class Player: ObservableObject {
         let total = item.duration.seconds
         guard total.isFinite, total > 0 else { return }
         let t = min(max(sec, 0), total)
+        let tol = CMTime(seconds: 0.15, preferredTimescale: 600)
         av.seek(to: CMTime(seconds: t, preferredTimescale: 600),
-                toleranceBefore: .zero, toleranceAfter: .zero) { finished in
-            guard finished else { return }
+                toleranceBefore: tol, toleranceAfter: tol) { [weak self] finished in
+            guard let self = self, finished else { return }
             DispatchQueue.main.async {
                 self.progress = t / total
                 self.currentTime = Int(t)
@@ -364,7 +368,8 @@ final class Player: ObservableObject {
     private func startTimer() {
         timer?.invalidate()
         // 挂 common 模式：拖动 UIScrollView 时 RunLoop 切到跟踪模式，默认模式的 Timer 会被冻结
-        let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
+        // 0.1s 高频同步：逐字高亮平滑、seek 后歌词快速回位
+        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self = self, let item = self.av.currentItem else { return }
             let total = item.duration.seconds
             let now = self.av.currentTime().seconds
@@ -959,9 +964,12 @@ struct PlayerBottomBar: View {
                             let r = min(max(Double(g.location.x / wd), 0), 1)
                             draft = r
                             scrubbing = true
-                            player.seek(to: r)
+                            // 拖动中只更新草稿进度，不连续发 seek，避免互相打断
                         }
-                        .onEnded { _ in scrubbing = false }
+                        .onEnded { _ in
+                            scrubbing = false
+                            player.seek(to: draft)
+                        }
                 )
             }
             .frame(height: 26)
@@ -1271,6 +1279,19 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             self.style = LyricStyle.shared
         }
 
+        /// 两色按 t(0~1) 线性混合，用于逐字平滑扫亮
+        private func mixColor(_ a: UIColor, _ b: UIColor, _ t: CGFloat) -> UIColor {
+            var ra: CGFloat = 0, ga: CGFloat = 0, ba: CGFloat = 0, aa: CGFloat = 0
+            var rb: CGFloat = 0, gb: CGFloat = 0, bb: CGFloat = 0, ab: CGFloat = 0
+            a.getRed(&ra, green: &ga, blue: &ba, alpha: &aa)
+            b.getRed(&rb, green: &gb, blue: &bb, alpha: &ab)
+            let k = min(max(t, 0), 1)
+            return UIColor(red: ra + (rb - ra) * k,
+                           green: ga + (gb - ga) * k,
+                           blue: ba + (bb - ba) * k,
+                           alpha: aa + (ab - aa) * k)
+        }
+
         // MARK: 行视图构建
         func rebuildRows(style: LyricStyle) {
             self.style = style
@@ -1383,14 +1404,21 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 let weight: UIFont.Weight = active ? .semibold : .regular
                 let font = UIFont.systemFont(ofSize: size, weight: weight)
 
-                if active, style.perChar, let chars = line.chars, !chars.isEmpty {
-                    // KRC 逐字点亮：已唱字高亮，未唱字暗色
+                if active, !paused, style.perChar, let chars = line.chars, !chars.isEmpty {
+                    // KRC 逐字点亮：按每个字的偏移/时长算 0~1 进度，颜色在暗色→亮色间平滑扫过
                     let attr = NSMutableAttributedString()
                     for ch in chars {
-                        let lit = (line.time + ch.offset) <= time
+                        let start = line.time + ch.offset
+                        let end = start + ch.duration
+                        var p: CGFloat = 0
+                        if time >= end { p = 1 }
+                        else if time > start {
+                            p = ch.duration > 0 ? CGFloat((time - start) / ch.duration) : 1
+                        }
+                        let color = mixColor(dim, hi, p)
                         let a = NSAttributedString(string: ch.text, attributes: [
                             .font: font,
-                            .foregroundColor: lit ? hi : dim
+                            .foregroundColor: color
                         ])
                         attr.append(a)
                     }
