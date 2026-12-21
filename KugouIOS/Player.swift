@@ -1410,12 +1410,12 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 if paused { lab.textAlignment = .center }
                 // 主歌词、时间标签、按钮在行高内垂直居中，三者对齐到同一条水平线
                 let rowH = rowViews[i].bounds.height
-                let th = lab.sizeThatFits(CGSize(width: lab.frame.width, height: .greatestFiniteMagnitude)).height
+                let th = lab.sizeThatFits(CGSize(width: lab.frame.width, height: CGFloat.greatestFiniteMagnitude)).height
                 lab.frame = CGRect(x: lab.frame.minX, y: max(0, (rowH - th) / 2),
                                    width: lab.frame.width, height: max(th, rowH))
                 if mark {
                     let tlab = timeLabels[i]
-                    let tsize = tlab.sizeThatFits(CGSize(width: 34, height: .greatestFiniteMagnitude))
+                    let tsize = tlab.sizeThatFits(CGSize(width: 34, height: CGFloat.greatestFiniteMagnitude))
                     tlab.frame = CGRect(x: tlab.frame.minX, y: max(0, (rowH - tsize.height) / 2),
                                          width: tlab.frame.width, height: tsize.height)
                     let btn = playButtons[i]
