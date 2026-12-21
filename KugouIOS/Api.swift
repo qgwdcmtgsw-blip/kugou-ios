@@ -605,10 +605,10 @@ final class Api {
         for i in 0..<body.count { xored[i] = body[i] ^ key[i % 16] }
         let xoredData = Data(xored)
         // 先按 zlib 解压，失败再试 raw deflate
-        let inflated = (try? xoredData.decompressed(using: .zlib))
-            ?? (try? xoredData.decompressed(using: .deflate))
+        let inflated = (try? NSData(data: xoredData).decompressed(using: .zlib))
+            ?? (try? NSData(data: xoredData).decompressed(using: .deflate))
         guard let inflated,
-              let plain = String(data: inflated, encoding: .utf8),
+              let plain = String(data: inflated as Data, encoding: .utf8),
               !plain.isEmpty else { return nil }
         return plain
     }
