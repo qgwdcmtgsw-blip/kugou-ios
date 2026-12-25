@@ -74,15 +74,15 @@ func mmssToSec(_ tag: String) -> Double? {
     return m * 60 + s
 }
 
-// MARK: - 歌词显示设置（行距 / 字号 / 高亮色 / 对齐，存本地）
+// MARK: - 歌词显示设置（行距 / 字号 / 高亮色 / 对齐，存本地；默认取苹果音乐观感）
 
 final class LyricStyle: ObservableObject {
     static let shared = LyricStyle()
 
-    /// 可选高亮色
+    /// 可选高亮色（默认白，和苹果音乐一致）
     static let palette: [(name: String, hex: UInt32)] = [
-        ("黄", 0xFFE14D), ("青", 0x12C2A0), ("蓝", 0x4C9BFF),
-        ("粉", 0xFF7BA8), ("紫", 0xB07BFF), ("白", 0xFFFFFF),
+        ("白", 0xFFFFFF), ("黄", 0xFFE14D), ("青", 0x12C2A0),
+        ("蓝", 0x4C9BFF), ("粉", 0xFF7BA8), ("紫", 0xB07BFF),
     ]
 
     @Published var lineSpacing: Double { didSet { d.set(lineSpacing, forKey: "lyricLineSpacing") } }
@@ -90,8 +90,6 @@ final class LyricStyle: ObservableObject {
     @Published var colorIndex: Int { didSet { d.set(colorIndex, forKey: "lyricColorIndex") } }
     /// 0 左 1 中 2 右
     @Published var alignIndex: Int { didSet { d.set(alignIndex, forKey: "lyricAlignIndex") } }
-    /// 是否开启 KRC 逐字点亮
-    @Published var perChar: Bool { didSet { d.set(perChar, forKey: "lyricPerChar") } }
 
     private var d: UserDefaults { .standard }
 
@@ -118,11 +116,24 @@ final class LyricStyle: ObservableObject {
 
     private init() {
         let u = UserDefaults.standard
-        lineSpacing = u.object(forKey: "lyricLineSpacing") as? Double ?? 18
-        fontSize = u.object(forKey: "lyricFontSize") as? Double ?? 17
-        colorIndex = u.object(forKey: "lyricColorIndex") as? Int ?? 0
-        alignIndex = u.object(forKey: "lyricAlignIndex") as? Int ?? 1
-        perChar = (u.object(forKey: "lyricPerChar") as? Bool) ?? true
+        // v2：整页换成苹果音乐观感，旧版的字号/对齐/逐字偏好一次性覆盖掉
+        let migrated = (u.object(forKey: "lyricStyleV2") as? Bool) ?? false
+        if migrated {
+            lineSpacing = u.object(forKey: "lyricLineSpacing") as? Double ?? 16
+            fontSize = u.object(forKey: "lyricFontSize") as? Double ?? 26
+            colorIndex = u.object(forKey: "lyricColorIndex") as? Int ?? 0
+            alignIndex = u.object(forKey: "lyricAlignIndex") as? Int ?? 0
+        } else {
+            lineSpacing = 16
+            fontSize = 26
+            colorIndex = 0
+            alignIndex = 0
+            u.set(true, forKey: "lyricStyleV2")
+            u.set(16.0, forKey: "lyricLineSpacing")
+            u.set(26.0, forKey: "lyricFontSize")
+            u.set(0, forKey: "lyricColorIndex")
+            u.set(0, forKey: "lyricAlignIndex")
+        }
     }
 }
 
@@ -1258,7 +1269,7 @@ struct PlayerChip: View {
     }
 }
 
-// MARK: - 第二屏：全屏歌词（纯 UIKit UIScrollView，delegate 可靠识别滚动活动）
+// MARK: - 第二屏：全屏歌词（苹果音乐观感：单列大字号，中心行加粗提亮，上下行按距离淡出缩小）
 
 struct PlayerLyricPage: View {
     @ObservedObject var player = Player.shared
@@ -1281,49 +1292,63 @@ struct PlayerLyricPage: View {
                 LyricScrollUIKit(
                     lines: player.lyric,
                     cur: cur,
-                    time: player.rawTime,
                     style: style,
                     onPick: { idx in
                         guard idx >= 0, idx < player.lyric.count else { return }
                         player.seekTo(sec: player.lyric[idx].time)
                     }
                 )
+                // 上下两端渐隐：行淡出画面时不会硬切
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.00),
+                            .init(color: .black, location: 0.10),
+                            .init(color: .black, location: 0.90),
+                            .init(color: .clear, location: 1.00),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
         }
     }
 
+    /// 苹果音乐式页头：曲名一行，下面是「歌手 · 音质」，不放多余胶囊
     private var header: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 3) {
             Text(player.current?.name ?? "青岑音乐")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundColor(.white)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.white.opacity(0.92))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Text(player.current?.singer ?? "")
-                    .font(.system(size: 13))
-                    .foregroundColor(.white.opacity(0.70))
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.45))
                     .lineLimit(1)
-                PlayerChip(text: "关注")
+                Text("·")
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.28))
                 Button { player.cycleQuality() } label: {
-                    PlayerChip(text: Player.qualityLabel(store.quality))
+                    Text(Player.qualityLabel(store.quality))
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.45))
                 }
                 .buttonStyle(.plain)
-                PlayerChip(text: "3D丽音")
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 32)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 }
 
-/// 纯 UIKit 歌词滚动：UIScrollView + 手动构建行视图，不嵌套 UIHostingController
+/// 苹果音乐风格歌词：每行一个 UILabel，按与当前行的距离缩放淡出，切行走弹簧动画
 private struct LyricScrollUIKit: UIViewRepresentable {
     let lines: [LyricLine]
     let cur: Int
-    /// 当前播放秒数，用于 KRC 逐字点亮
-    let time: Double
     let style: LyricStyle
     let onPick: (Int) -> Void
 
@@ -1336,12 +1361,14 @@ private struct LyricScrollUIKit: UIViewRepresentable {
         sv.alwaysBounceVertical = true
         sv.contentInsetAdjustmentBehavior = .never
         sv.backgroundColor = .clear
+        sv.decelerationRate = .fast
+
         let c = context.coordinator
         c.scrollView = sv
+        c.style = style
         c.lines = lines
         c.cur = cur
-        c.time = time
-        c.rebuildRows(style: style)
+        c.rebuildRows()
         c.follow(cur, animated: false)
         return sv
     }
@@ -1349,18 +1376,30 @@ private struct LyricScrollUIKit: UIViewRepresentable {
     func updateUIView(_ sv: UIScrollView, context: Context) {
         let c = context.coordinator
         c.onPick = onPick
-        let linesChanged = c.lines.count != lines.count
-        c.lines = lines
-        c.cur = cur
-        c.time = time
-        if linesChanged {
-            c.rebuildRows(style: style)
+
+        let sig = "\(lines.count)-\(lines.first?.time ?? -1)-\(lines.last?.time ?? -1)"
+        let needRebuild = c.rowViews.isEmpty || c.rowHeights.isEmpty
+            || sig != c.linesSig || c.sig(style) != c.styleSig
+        c.style = style
+
+        if needRebuild {
+            c.lines = lines
+            c.cur = cur
+            c.rebuildRows()
             c.followCur = -1
+            c.follow(cur, animated: false)
+            return
         }
-        c.layout(style: style)
-        c.refreshRows(style: style)
-        // 非浏览态才跟随进度条；且只在当前行索引变化时滚动
-        if !c.paused, cur >= 0, cur < lines.count, cur != c.followCur {
+        // 首帧或旋转后宽度变了，重新排一遍
+        if c.lastWidth != sv.bounds.width, sv.bounds.width > 0 {
+            c.layoutRows()
+        }
+        if c.cur != cur {
+            c.cur = cur
+            c.refreshRows(animated: true)
+        }
+        // 手动浏览期间不跟随；行索引真变了才滚动
+        if !c.paused, cur >= 0, cur < c.lines.count, cur != c.followCur {
             c.followCur = cur
             c.follow(cur, animated: true)
         }
@@ -1370,32 +1409,31 @@ private struct LyricScrollUIKit: UIViewRepresentable {
         weak var scrollView: UIScrollView?
         var lines: [LyricLine] = []
         var cur: Int = -1
-        var time: Double = 0
         var onPick: (Int) -> Void = { _ in }
+        var style: LyricStyle
 
-        /// 浏览/暂停跟随态：手动浏览期间关闭跟进度条自动滚动
+        var linesSig = ""
+        var styleSig = ""
+
+        /// 手动浏览中暂停跟随，停手 5 秒后自行恢复
         var paused = false
-        /// 手指拖动或惯性减速中
         var dragging = false
-        var centerIdx = 0
         var followCur = -1
         var idleWork: DispatchWorkItem?
 
         var rowViews: [UIView] = []
-        var mainLabels: [UILabel] = []
-        /// 高亮色叠层（KTV 双色扫光），盖在暗色主标签之上
-        var hiLabels: [UILabel] = []
-        var timeLabels: [UILabel] = []
-        var playButtons: [UIButton] = []
-        var bgViews: [UIView] = []
-        /// 每行真实高度 / 起始偏移（累计），长句换行也不漂移
+        var labels: [UILabel] = []
         var rowHeights: [CGFloat] = []
         var rowOffsets: [CGFloat] = []
+        /// 上一次排版时的宽度，用来识别首帧与旋转
+        var lastWidth: CGFloat = 0
 
-        var style: LyricStyle
+        /// 左右留白，苹果音乐歌词不贴边
+        private let inset: CGFloat = 30
+        /// 当前行停在屏幕上 46% 处，略高于正中
+        private let anchorRatio: CGFloat = 0.46
 
-        /// 上下各留半屏占位，保证第一行/最后一行也能停在屏幕中线进入预览态
-        private var pad: CGFloat { (scrollView?.bounds.height ?? 300) / 2 }
+        private var pad: CGFloat { (scrollView?.bounds.height ?? 320) * anchorRatio }
         private var spacing: CGFloat { CGFloat(style.lineSpacing) }
 
         init(onPick: @escaping (Int) -> Void) {
@@ -1403,242 +1441,157 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             self.style = LyricStyle.shared
         }
 
-        // MARK: 行视图构建
-        func rebuildRows(style: LyricStyle) {
-            self.style = style
+        func sig(_ s: LyricStyle) -> String {
+            "\(s.fontSize)-\(s.lineSpacing)-\(s.alignIndex)-\(s.colorIndex)"
+        }
+
+        private var alignment: NSTextAlignment {
+            switch style.alignIndex {
+            case 0: return .left
+            case 2: return .right
+            default: return .center
+            }
+        }
+
+        // MARK: 构建行视图
+
+        func rebuildRows() {
             rowViews.forEach { $0.removeFromSuperview() }
-            rowViews.removeAll(); mainLabels.removeAll(); hiLabels.removeAll(); timeLabels.removeAll()
-            playButtons.removeAll(); bgViews.removeAll()
+            rowViews.removeAll(); labels.removeAll()
             rowHeights.removeAll(); rowOffsets.removeAll()
             guard let sv = scrollView else { return }
-            for i in 0..<lines.count {
+
+            for i in lines.indices {
                 let row = UIView()
                 row.tag = i
-
-                let bg = UIView()
-                bg.layer.cornerRadius = 8
-                bg.backgroundColor = .clear
-                row.addSubview(bg)
-
-                let time = UILabel()
-                time.font = .systemFont(ofSize: 10)
-                time.textColor = UIColor.white.withAlphaComponent(0.6)
-                time.isHidden = true
-                row.addSubview(time)
+                row.backgroundColor = .clear
+                row.addGestureRecognizer(
+                    UITapGestureRecognizer(target: self, action: #selector(rowTapped(_:)))
+                )
 
                 let lab = UILabel()
                 lab.numberOfLines = 0
                 lab.lineBreakMode = .byWordWrapping
+                lab.textAlignment = alignment
+                lab.textColor = .white
+                lab.text = lines[i].text
                 row.addSubview(lab)
 
-                let hiLab = UILabel()
-                hiLab.numberOfLines = 0
-                hiLab.lineBreakMode = .byWordWrapping
-                hiLab.isHidden = true
-                row.addSubview(hiLab)
-
-                let btn = UIButton(type: .system)
-                btn.tag = i
-                btn.setImage(UIImage(systemName: "play.fill"), for: .normal)
-                btn.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
-                btn.tintColor = UIColor.white.withAlphaComponent(0.85)
-                btn.addTarget(self, action: #selector(playTapped(_:)), for: .touchUpInside)
-                btn.isHidden = true
-                row.addSubview(btn)
-
-                let tap = UITapGestureRecognizer(target: self, action: #selector(rowTapped(_:)))
-                row.addGestureRecognizer(tap)
-
                 sv.addSubview(row)
-                rowViews.append(row); bgViews.append(bg); timeLabels.append(time)
-                mainLabels.append(lab); hiLabels.append(hiLab); playButtons.append(btn)
+                rowViews.append(row)
+                labels.append(lab)
             }
-            layout(style: style)
-            refreshRows(style: style)
+
+            linesSig = "\(lines.count)-\(lines.first?.time ?? -1)-\(lines.last?.time ?? -1)"
+            styleSig = sig(style)
+            layoutRows()
+            refreshRows(animated: false)
         }
 
-        /// 用 UILabel 实测折行高度：单行就是单行高，只有超长句才折行
-        private func measureHeight(_ text: String, width: CGFloat) -> CGFloat {
-            let font = UIFont.systemFont(ofSize: CGFloat(style.fontSize), weight: .regular)
+        // MARK: 排版
+
+        /// 用当前字号实测折行高度，保证长句换行也不会压到下一行
+        private func measure(_ text: String, width: CGFloat) -> CGFloat {
             let lab = UILabel()
-            lab.font = font
+            lab.font = UIFont.systemFont(ofSize: CGFloat(style.fontSize), weight: .semibold)
             lab.numberOfLines = 0
             lab.lineBreakMode = .byWordWrapping
             lab.text = text
-            let size = lab.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            return max(ceil(size.height), 24)
+            let h = lab.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+            return max(ceil(h), ceil(CGFloat(style.fontSize) * 1.25))
         }
 
-        func layout(style: LyricStyle) {
-            self.style = style
-            guard let sv = scrollView, !rowViews.isEmpty else { return }
+        func layoutRows() {
+            guard let sv = scrollView, !rowViews.isEmpty, sv.bounds.width > 0 else { return }
             let width = sv.bounds.width
-            let baseSide: CGFloat = 26
-            let markSide: CGFloat = 5
-            let labelWidth = width - baseSide * 2
-            rowHeights = lines.map { measureHeight($0.text, width: labelWidth) }
+            let labelWidth = max(width - inset * 2, 80)
+            rowHeights = lines.map { measure($0.text, width: labelWidth) }
             var y = pad
             rowOffsets = []
-            for i in 0..<lines.count {
+            for i in lines.indices {
                 rowOffsets.append(y)
                 rowViews[i].frame = CGRect(x: 0, y: y, width: width, height: rowHeights[i])
+                labels[i].frame = CGRect(x: inset, y: 0, width: labelWidth, height: rowHeights[i])
                 y += rowHeights[i] + spacing
             }
-            let contentH = pad * 2 + rowHeights.reduce(0, +) + spacing * CGFloat(max(0, lines.count - 1))
+            let contentH = pad * 2 + rowHeights.reduce(0, +)
+                + spacing * CGFloat(max(0, lines.count - 1))
             sv.contentSize = CGSize(width: width, height: contentH)
-            for i in rowViews.indices {
-                let row = rowViews[i]
-                let h = rowHeights[i]
-                let mark = paused && i == centerIdx
-                let side: CGFloat = mark ? markSide : baseSide
-                bgViews[i].frame = CGRect(x: side, y: 0, width: row.bounds.width - side * 2, height: h)
-                var x = side
-                let timeW: CGFloat = 34
-                if mark {
-                    timeLabels[i].frame = CGRect(x: x, y: 0, width: timeW, height: h)
-                    x += timeW + 8
-                }
-                let btnW: CGFloat = 28
-                playButtons[i].frame = CGRect(x: row.bounds.width - side - btnW, y: 0, width: btnW, height: h)
-                let labRight = mark ? side + btnW + 8 : side
-                let labW = row.bounds.width - x - labRight
-                mainLabels[i].frame = CGRect(x: x, y: 0, width: max(0, labW), height: h)
-                hiLabels[i].frame = mainLabels[i].frame
-            }
+            lastWidth = width
         }
 
-        func refreshRows(style: LyricStyle) {
-            self.style = style
+        // MARK: 样式
+
+        func refreshRows(animated: Bool) {
+            let base = CGFloat(style.fontSize)
             let idx = min(max(style.colorIndex, 0), LyricStyle.palette.count - 1)
             let hi = UIColor(hex: LyricStyle.palette[idx].hex)
-            let dim = UIColor.white.withAlphaComponent(0.55)
-            let baseSize = CGFloat(style.fontSize)
-            for i in rowViews.indices {
-                let line = lines[i]
-                let active = paused ? i == centerIdx : i == cur
-                let mark = paused && i == centerIdx
-                let lab = mainLabels[i]
-                let hiLab = hiLabels[i]
-                let size = active ? baseSize : baseSize - 2
-                let weight: UIFont.Weight = active ? .semibold : .regular
-                let font = UIFont.systemFont(ofSize: size, weight: weight)
-                let rowH = rowViews[i].bounds.height
+            let align = alignment
 
-                if active, !paused, style.perChar, let chars = line.chars, !chars.isEmpty {
-                    // KTV 双色扫光：下层暗色全字，上层高亮色按进度横向裁剪露出，单字可亮一半
-                    let widths = chars.map { ($0.text as NSString).size(withAttributes: [.font: font]).width }
-                    let totalW = widths.reduce(0, +)
-                    var cutX: CGFloat = 0
-                    for (ch, w) in zip(chars, widths) {
-                        let start = line.time + ch.offset
-                        let end = start + ch.duration
-                        if time >= end { cutX += w }
-                        else if time > start {
-                            cutX += w * (ch.duration > 0 ? CGFloat((time - start) / ch.duration) : 1)
-                        } else { break }
+            let apply = {
+                for i in self.labels.indices {
+                    let lab = self.labels[i]
+                    let d = self.cur < 0 ? 9 : abs(i - self.cur)
+                    let active = (i == self.cur)
+                    // 越远离当前行越小越淡，苹果音乐的层次感就靠这个
+                    let scale: CGFloat = active ? 1.0 : (d <= 1 ? 0.94 : (d == 2 ? 0.90 : 0.87))
+                    let alpha: CGFloat = active ? 1.0 : (d <= 1 ? 0.55 : (d == 2 ? 0.36 : 0.22))
+
+                    lab.font = UIFont.systemFont(ofSize: base, weight: active ? .semibold : .regular)
+                    lab.textColor = active ? hi : .white
+                    lab.textAlignment = align
+                    lab.alpha = alpha
+
+                    // 以中心缩放，再补一个位移，让左对齐时文字左边缘不动
+                    var t = CGAffineTransform(scaleX: scale, y: scale)
+                    let w = lab.bounds.width
+                    switch self.style.alignIndex {
+                    case 0: t.tx = -(1 - scale) * w / 2
+                    case 2: t.tx = (1 - scale) * w / 2
+                    default: break
                     }
-                    let boxX = lab.frame.minX
-                    let boxW = lab.frame.width
-                    var textX = boxX
-                    switch style.alignIndex {
-                    case 0: textX = boxX
-                    case 2: textX = boxX + max(0, boxW - totalW)
-                    default: textX = boxX + max(0, (boxW - totalW) / 2)
-                    }
-                    let th = max(ceil((line.text as NSString).size(withAttributes: [.font: font]).height), 24)
-                    let rect = CGRect(x: textX, y: max(0, (rowH - th) / 2), width: totalW, height: th)
-                    lab.frame = rect; hiLab.frame = rect
-                    lab.attributedText = nil; hiLab.attributedText = nil
-                    lab.font = font; hiLab.font = font
-                    lab.textAlignment = .left; hiLab.textAlignment = .left
-                    lab.textColor = dim; hiLab.textColor = hi
-                    lab.text = line.text; hiLab.text = line.text
-                    if cutX <= 0 {
-                        hiLab.isHidden = true; hiLab.layer.mask = nil
-                    } else {
-                        hiLab.isHidden = false
-                        let mask = CALayer()
-                        mask.frame = CGRect(x: 0, y: 0, width: min(cutX, totalW), height: th)
-                        mask.backgroundColor = UIColor.white.cgColor
-                        hiLab.layer.mask = mask
-                    }
-                } else {
-                    hiLab.isHidden = true; hiLab.layer.mask = nil
-                    lab.attributedText = nil
-                    lab.font = font
-                    lab.textColor = active ? hi : dim
-                    lab.text = line.text
-                    switch style.alignIndex {
-                    case 0: lab.textAlignment = .left
-                    case 2: lab.textAlignment = .right
-                    default: lab.textAlignment = .center
-                    }
-                    if paused { lab.textAlignment = .center }
-                    let th = lab.sizeThatFits(CGSize(width: lab.frame.width, height: CGFloat.greatestFiniteMagnitude)).height
-                    lab.frame = CGRect(x: lab.frame.minX, y: max(0, (rowH - th) / 2),
-                                       width: lab.frame.width, height: max(th, rowH))
+                    lab.transform = t
                 }
-                if mark {
-                    let tlab = timeLabels[i]
-                    let tsize = tlab.sizeThatFits(CGSize(width: 34, height: CGFloat.greatestFiniteMagnitude))
-                    tlab.frame = CGRect(x: tlab.frame.minX, y: max(0, (rowH - tsize.height) / 2),
-                                         width: tlab.frame.width, height: tsize.height)
-                    let btn = playButtons[i]
-                    btn.sizeToFit()
-                    let bsize = btn.frame.size
-                    btn.frame = CGRect(x: btn.frame.minX, y: max(0, (rowH - bsize.height) / 2),
-                                        width: bsize.width, height: bsize.height)
-                }
-                timeLabels[i].isHidden = !mark
-                playButtons[i].isHidden = !mark
-                timeLabels[i].text = mmss(Int(line.time))
-                bgViews[i].backgroundColor = mark ? UIColor.white.withAlphaComponent(0.14) : .clear
             }
+
+            guard animated else { apply(); return }
+            UIView.animate(
+                withDuration: 0.45,
+                delay: 0,
+                usingSpringWithDamping: 0.88,
+                initialSpringVelocity: 0.25,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+                animations: apply
+            )
         }
 
-        // MARK: 滚动定位
+        // MARK: 跟随
+
         private func contentHeight() -> CGFloat {
             pad * 2 + rowHeights.reduce(0, +) + spacing * CGFloat(max(0, lines.count - 1))
         }
 
         func follow(_ idx: Int, animated: Bool) {
-            guard let sv = scrollView, idx >= 0, idx < lines.count, idx < rowOffsets.count else { return }
+            guard let sv = scrollView,
+                  idx >= 0, idx < rowOffsets.count, idx < rowHeights.count else { return }
             let rowCenter = rowOffsets[idx] + rowHeights[idx] / 2
             let maxY = max(0, contentHeight() - sv.bounds.height)
-            let y = min(max(0, rowCenter - sv.bounds.height / 2), maxY)
+            let y = min(max(0, rowCenter - sv.bounds.height * anchorRatio), maxY)
             sv.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
         }
 
-        /// 遍历行视图，取中心点离屏幕中线最近的一行
-        private func nearestIndex(of sv: UIScrollView) -> Int {
-            guard !rowViews.isEmpty else { return 0 }
-            let centerY = sv.contentOffset.y + sv.bounds.height / 2
-            var best = 0
-            var bestDist = CGFloat.greatestFiniteMagnitude
-            for i in rowViews.indices {
-                let c = rowOffsets[i] + rowHeights[i] / 2
-                let d = abs(c - centerY)
-                if d < bestDist { bestDist = d; best = i }
-            }
-            return best
-        }
-
         // MARK: UIScrollViewDelegate
+
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             dragging = true
             paused = true
             idleWork?.cancel()
-            centerIdx = nearestIndex(of: scrollView)
-            layout(style: style)
-            refreshRows(style: style)
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard dragging else { return }
-            centerIdx = nearestIndex(of: scrollView)
-            idleWork?.cancel()   // 滚动活动持续，刷新空闲计时
-            layout(style: style)
-            refreshRows(style: style)
+            idleWork?.cancel()   // 滚动还在继续，刷新空闲计时
+            startIdle()
         }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -1653,7 +1606,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             startIdle()
         }
 
-        /// 连续 5 秒无滚动活动后退出浏览态、恢复跟随
+        /// 连续 5 秒没有滚动动作，退出浏览态并回到当前行
         private func startIdle() {
             idleWork?.cancel()
             let work = DispatchWorkItem { [weak self] in
@@ -1661,22 +1614,17 @@ private struct LyricScrollUIKit: UIViewRepresentable {
                 self.paused = false
                 self.dragging = false
                 self.followCur = -1
-                self.layout(style: self.style)
-                self.refreshRows(style: self.style)
                 self.follow(self.cur, animated: true)
             }
             idleWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
         }
 
-        // MARK: 点选
-        @objc private func rowTapped(_ g: UITapGestureRecognizer) {
-            guard let row = g.view, paused, row.tag == centerIdx else { return }
-            pick(row.tag)
-        }
+        // MARK: 点行跳转
 
-        @objc private func playTapped(_ b: UIButton) {
-            pick(b.tag)
+        @objc private func rowTapped(_ g: UITapGestureRecognizer) {
+            guard let row = g.view, row.tag >= 0, row.tag < lines.count else { return }
+            pick(row.tag)
         }
 
         private func pick(_ i: Int) {
@@ -1685,8 +1633,7 @@ private struct LyricScrollUIKit: UIViewRepresentable {
             paused = false
             dragging = false
             followCur = -1
-            layout(style: style)
-            refreshRows(style: style)
+            follow(i, animated: true)
         }
     }
 }
@@ -1718,12 +1665,11 @@ struct LyricSettingsPanel: View {
 
             preview
 
-            sliderRow("字号", value: $style.fontSize, range: 13...24)
-            sliderRow("行距", value: $style.lineSpacing, range: 4...34)
+            sliderRow("字号", value: $style.fontSize, range: 18...36)
+            sliderRow("行距", value: $style.lineSpacing, range: 0...30)
 
             colorRow
             alignRow
-            perCharRow
         }
         .padding(.bottom, 24)
         .background(Color(hex: 0x16191F),
@@ -1733,12 +1679,12 @@ struct LyricSettingsPanel: View {
     }
 
     private var preview: some View {
-        VStack(spacing: CGFloat(style.lineSpacing) * 0.5) {
+        VStack(alignment: .leading, spacing: CGFloat(style.lineSpacing) * 0.46) {
             Text("思念的海啸 把我困在孤岛")
                 .font(.system(size: CGFloat(style.fontSize), weight: .semibold))
                 .foregroundColor(style.highlight)
             Text("漂流瓶写着 你别走好不好")
-                .font(.system(size: max(CGFloat(style.fontSize) - 2, 11)))
+                .font(.system(size: CGFloat(style.fontSize) * 0.94))
                 .foregroundColor(.white.opacity(0.55))
         }
         .multilineTextAlignment(style.textAlignment)
@@ -1818,20 +1764,6 @@ struct LyricSettingsPanel: View {
         .padding(.top, 6)
     }
 
-    private var perCharRow: some View {
-        HStack(spacing: 10) {
-            Text("逐字歌词")
-                .font(.system(size: 13))
-                .foregroundColor(.white.opacity(0.70))
-                .frame(width: 52, alignment: .leading)
-            Toggle("", isOn: $style.perChar)
-                .tint(T.accent)
-                .labelsHidden()
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 6)
-    }
 }
 
 // MARK: - 歌曲相关（独立全屏页，与 0.4.22 一致）
