@@ -43,19 +43,16 @@ struct SearchView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 14) {
+                    PageHeader(title: "搜索")
                     searchBar
                     if searched { chips }
                     content
                 }
-                .padding(.bottom, 96)
+                .padding(.top, 2)
+                .padding(.bottom, 156)
             }
             .background(T.bg.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("搜索").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
-                }
-            }
+            .navigationBarHidden(true)
             .onAppear {
                 if hot.isEmpty { Api.shared.hotWords { hot = $0 } }
             }
@@ -299,7 +296,9 @@ struct SearchView: View {
     // MARK: 空态：入口宫格（对齐飞牛的搜索宫格）
 
     private var entryGrid: some View {
+        // 4 个入口排一行，避免 3+1 孤行
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                            GridItem(.flexible(), spacing: 10),
                             GridItem(.flexible(), spacing: 10),
                             GridItem(.flexible(), spacing: 10)],
                   spacing: 10) {
@@ -487,24 +486,26 @@ struct FlowChips: View {
     let items: [String]
     var onTap: (String) -> Void
 
-    private let cols = [GridItem(.flexible(), spacing: 8),
-                        GridItem(.flexible(), spacing: 8),
-                        GridItem(.flexible(), spacing: 8)]
-
     var body: some View {
-        LazyVGrid(columns: cols, spacing: 8) {
+        // 宽度跟着文字走，一行放不下自动换行，整体左对齐
+        WrapLayout(spacing: 8, lineSpacing: 8) {
             ForEach(items, id: \.self) { w in
                 Button { onTap(w) } label: {
                     Text(w)
                         .font(.system(size: 12))
                         .foregroundColor(T.dim)
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(T.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(T.card, in: RoundedRectangle(cornerRadius: T.r.chip, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: T.r.chip, style: .continuous)
+                                .strokeBorder(T.line, lineWidth: 0.5)
+                        )
                 }
                 .buttonStyle(.plain)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

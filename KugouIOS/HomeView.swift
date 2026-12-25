@@ -48,7 +48,7 @@ struct HomeView: View {
                     playlistSection
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 100)
+                .padding(.bottom, 156)
             }
             .background(T.bg.ignoresSafeArea())
             .navigationBarHidden(true)
@@ -117,35 +117,51 @@ struct HomeView: View {
 
     // MARK: 九宫格
 
+    /// 一行三格的格子宽度（与 16pt 外边距、10pt 格间距一致）
+    private var cellW: CGFloat {
+        (UIScreen.main.bounds.width - 32 - 20) / 3
+    }
+
     private var entryGrid: some View {
-        LazyVGrid(columns: cols3, spacing: 0) {
-            Button { onTab(1) } label: {
-                GridEntry(icon: "chart.bar.fill", title: "排行榜")
-            }
-            .buttonStyle(.plain)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { onTab(1) } label: {
+                    GridEntry(icon: "chart.bar.fill", title: "排行榜")
+                }
+                .buttonStyle(.plain)
+                .frame(width: cellW)
 
-            NavigationLink(destination: SingerListView()) {
-                GridEntry(icon: "person.2.fill", title: "歌手")
-            }
-            .buttonStyle(.plain)
+                NavigationLink(destination: SingerListView()) {
+                    GridEntry(icon: "person.2.fill", title: "歌手")
+                }
+                .buttonStyle(.plain)
+                .frame(width: cellW)
 
-            NavigationLink(destination: AllPlaylistsView()) {
-                GridEntry(icon: "music.note.list", title: "歌单广场")
+                NavigationLink(destination: AllPlaylistsView()) {
+                    GridEntry(icon: "music.note.list", title: "歌单广场")
+                }
+                .buttonStyle(.plain)
+                .frame(width: cellW)
             }
-            .buttonStyle(.plain)
 
-            NavigationLink(destination: NewSongsView()) {
-                GridEntry(icon: "sparkles", title: "新歌")
-            }
-            .buttonStyle(.plain)
+            // 第二行只有两个，整体居中，不再靠左空一格
+            HStack(spacing: 10) {
+                NavigationLink(destination: NewSongsView()) {
+                    GridEntry(icon: "sparkles", title: "新歌")
+                }
+                .buttonStyle(.plain)
+                .frame(width: cellW)
 
-            NavigationLink(destination: DownloadsView()) {
-                GridEntry(icon: "arrow.down.circle.fill",
-                          title: store.downloads.isEmpty ? "本地音乐" : "本地 \(store.downloads.count)")
+                NavigationLink(destination: DownloadsView()) {
+                    GridEntry(icon: "arrow.down.circle.fill",
+                              title: store.downloads.isEmpty ? "本地音乐" : "本地 \(store.downloads.count)")
+                }
+                .buttonStyle(.plain)
+                .frame(width: cellW)
             }
-            .buttonStyle(.plain)
         }
         .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
         .background(T.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, 16)
     }
@@ -477,8 +493,10 @@ struct DailyView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
         .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear {

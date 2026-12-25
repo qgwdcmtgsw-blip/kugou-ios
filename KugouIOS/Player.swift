@@ -2,6 +2,7 @@ import AVFoundation
 import MediaPlayer
 import SwiftUI
 import UIKit
+import NukeUI
 
 // MARK: - 歌词
 
@@ -619,6 +620,8 @@ struct PlayerView: View {
     @ObservedObject var player = Player.shared
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
+    /// 作为浮层从迷你条展开时由外部负责关闭；独立全屏展示时为空，退回 dismiss()
+    var onClose: (() -> Void)? = nil
     @State private var page = 0
 
     // 封面图 & 从封面取到的上下配色（用于自动填色）
@@ -660,32 +663,46 @@ struct PlayerView: View {
             .padding(.bottom, bi)
             .frame(width: w, height: h, alignment: .top)
 
-            if player.showQueue {
-                ZStack(alignment: .bottom) {
+            // 三个浮层面板：遮罩和面板各自 if 一条分支，
+            // 这样淡入和上滑的过渡能分别播（整块 if 包起来只有根视图的过渡会生效）
+            ZStack(alignment: .bottom) {
+                if player.showQueue {
                     Color.black.opacity(0.45)
+                        .transition(.opacity)
                         .onTapGesture { player.showQueue = false }
+                }
+                if player.showQueue {
                     QueuePanel(light: panelIsLight, onClose: { player.showQueue = false })
                         .frame(height: h * 0.68)
                         .clipShape(TopRoundedShape(radius: 20))
                         .padding(.bottom, 0)
                         .environment(\.colorScheme, panelIsLight ? .light : .dark)
+                        .transition(.move(edge: .bottom))
                 }
             }
+            .allowsHitTesting(player.showQueue)
 
-            if player.showLyricSettings {
-                ZStack(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                if player.showLyricSettings {
                     Color.black.opacity(0.35)
+                        .transition(.opacity)
                         .onTapGesture { player.showLyricSettings = false }
+                }
+                if player.showLyricSettings {
                     LyricSettingsPanel()
                         .transition(.move(edge: .bottom))
                 }
-                .frame(width: w, height: h, alignment: .bottom)
             }
+            .frame(width: w, height: h, alignment: .bottom)
+            .allowsHitTesting(player.showLyricSettings)
 
-            if player.showComments {
-                ZStack(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                if player.showComments {
                     Color.black.opacity(0.45)
+                        .transition(.opacity)
                         .onTapGesture { player.showComments = false }
+                }
+                if player.showComments {
                     // 左右和底部都铺到屏幕边，只有上面两个角是圆的；配色跟 App 主题走
                     CommentsView(target: .music(player.current?.albumAudioId ?? ""),
                                  onClose: { player.showComments = false },
@@ -694,12 +711,18 @@ struct PlayerView: View {
                         .frame(height: h * 0.64)
                         .clipShape(TopRoundedShape(radius: 20))
                         .environment(\.colorScheme, panelIsLight ? .light : .dark)
+                        .transition(.move(edge: .bottom))
                 }
             }
+            .allowsHitTesting(player.showComments)
         }
         .frame(width: w, height: h)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
+        // 面板进出：上滑 + 遮罩淡入，与播放页展开的弹性保持一致
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: player.showQueue)
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: player.showLyricSettings)
+        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: player.showComments)
         .fullScreenCover(isPresented: $player.showRelated) {
             PlayerRelatedView(art: art)
         }
@@ -839,6 +862,8 @@ struct PlayerView: View {
             ], startPoint: .top, endPoint: .bottom)
         }
         .clipped()
+        // 封面页 ↔ 歌词页切换时，模糊半径和压暗层平滑过渡，不再硬跳
+        .animation(.easeInOut(duration: 0.4), value: page)
     }
 
     private static func midTone(_ a: Color, _ b: Color) -> Color {
@@ -861,7 +886,10 @@ struct PlayerView: View {
             }
 
             HStack {
-                Button { dismiss() } label: {
+                Button {
+                    // 浮层里没有 presentation 可 dismiss，交给外部收起
+                    if let onClose { onClose() } else { dismiss() }
+                } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundColor(.white)
@@ -1017,31 +1045,39 @@ struct PlayerBottomBar: View {
 
     private var progressRow: some View {
         VStack(spacing: 2) {
-            // 自绘细杆 + 14pt 小圆点（系统 Slider 的拇指太大）
+            // 自绘细杆：平时 2.5pt 且不显示拇指（贴近 Apple Music），按住拖动才浮出拇指
             GeometryReader { geo in
                 let wd = max(geo.size.width, 1)
                 let ratio = CGFloat(min(max(scrubbing ? draft : player.progress, 0), 1))
+                let knob: CGFloat = scrubbing ? 15 : 0
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.22))
-                        .frame(height: 3)
+                        .fill(Color.white.opacity(0.18))
+                        .frame(height: 2.5)
                     Capsule()
-                        .fill(Color.white.opacity(0.92))
-                        .frame(width: wd * ratio, height: 3)
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 14, height: 14)
-                        .shadow(color: Color.black.opacity(0.3), radius: 2, x: 0, y: 1)
-                        .offset(x: min(max(wd * ratio - 7, 0), wd - 14))
+                        .fill(Color.white.opacity(0.95))
+                        .frame(width: wd * ratio, height: 2.5)
+                    if knob > 0 {
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: knob, height: knob)
+                            .shadow(color: Color.black.opacity(0.28), radius: 3, x: 0, y: 1)
+                            .offset(x: min(max(wd * ratio - knob / 2, 0), wd - knob))
+                    }
                 }
                 .frame(height: 26)
+                .animation(.easeOut(duration: 0.16), value: scrubbing)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { g in
                             let r = min(max(Double(g.location.x / wd), 0), 1)
+                            if !scrubbing {
+                                scrubbing = true
+                                // 按住进度条给一次轻触感，和系统播放器的手感对齐
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            }
                             draft = r
-                            scrubbing = true
                             // 拖动中只更新草稿进度，不连续发 seek，避免互相打断
                         }
                         .onEnded { _ in
@@ -1057,7 +1093,7 @@ struct PlayerBottomBar: View {
                 Spacer()
                 Text(mmss(player.duration))
             }
-            .font(.system(size: 11))
+            .font(.system(size: 11).monospacedDigit())
             .foregroundColor(.white.opacity(0.60))
         }
     }
@@ -2159,8 +2195,8 @@ struct PlayerRelatedView: View {
             ZStack(alignment: .bottomTrailing) {
                 Color.white.opacity(0.08)
                 if let u = URL(string: mv.cover), !mv.cover.isEmpty {
-                    AsyncImage(url: u) { ph in
-                        if let img = ph.image {
+                    LazyImage(url: u) { state in
+                        if let img = state.image {
                             img.resizable().scaledToFill()
                         } else {
                             Color.clear

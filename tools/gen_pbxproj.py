@@ -12,6 +12,16 @@ PROJ = os.path.join(ROOT, "KugouIOS.xcodeproj", "project.pbxproj")
 BUNDLE_ID = "top.cunc.kugouios"
 TARGET = "KugouIOS"
 
+# 第三方 Swift Package：(仓库地址, 最低版本, 需要链接的产品名)
+# 增删依赖只改这里，重新跑本脚本即可，不用手改 pbxproj。
+PACKAGES = [
+    ("https://github.com/kean/Nuke", "13.2.3", ["Nuke", "NukeUI"]),
+    # 沉浸式改版：UIKit 细节掌控（tab bar 透明、sheet 圆角、ScrollView 参数）
+    ("https://github.com/siteline/swiftui-introspect", "26.0.0", ["SwiftUIIntrospect"]),
+    # 沉浸式改版：SwiftUI 动效库（数字变化、shimmer、渐变过渡）
+    ("https://github.com/EmergeTools/Pow", "1.0.6", ["Pow"]),
+]
+
 
 def oid(name: str) -> str:
     return hashlib.md5(name.encode("utf-8")).hexdigest()[:24].upper()
@@ -62,6 +72,49 @@ def main():
     cfg_target_debug = oid("cfg:target:debug")
     cfg_target_release = oid("cfg:target:release")
 
+    # ---- Swift Package 引用（XCRemoteSwiftPackageReference / XCSwiftPackageProductDependency）----
+    pkg_ref_section, pkg_product_section = [], []
+    pkg_build_files, fw_entries, target_pkg_deps = [], [], []
+    for url, version, products in PACKAGES:
+        pkg_name = url.rstrip("/").split("/")[-1].removesuffix(".git")
+        pid = oid("pkg:" + url)
+        pkg_ref_section.append(
+            f'\t\t{pid} /* XCRemoteSwiftPackageReference "{pkg_name}" */ = {{\n'
+            f'\t\t\tisa = XCRemoteSwiftPackageReference;\n'
+            f'\t\t\trepositoryURL = "{url}";\n'
+            f'\t\t\trequirement = {{\n'
+            f'\t\t\t\tkind = upToNextMajorVersion;\n'
+            f'\t\t\t\tminimumVersion = {version};\n'
+            f'\t\t\t}};\n'
+            f'\t\t}};'
+        )
+        for product in products:
+            prod_id = oid("pkgproduct:" + product)
+            bf = oid("buildpkg:" + product)
+            pkg_product_section.append(
+                f'\t\t{prod_id} /* {product} */ = {{\n'
+                f'\t\t\tisa = XCSwiftPackageProductDependency;\n'
+                f'\t\t\tpackage = {pid} /* XCRemoteSwiftPackageReference "{pkg_name}" */;\n'
+                f'\t\t\tproductName = {product};\n'
+                f'\t\t}};'
+            )
+            pkg_build_files.append(
+                f'\t\t{bf} /* {product} in Frameworks */ = {{isa = PBXBuildFile; productRef = {prod_id} /* {product} */; }};'
+            )
+            fw_entries.append(f'\t\t\t\t{bf} /* {product} in Frameworks */,')
+            target_pkg_deps.append(f'\t\t\t\t{prod_id} /* {product} */,')
+
+    pkg_build_section = ("\n" + chr(10).join(pkg_build_files)) if pkg_build_files else ""
+    pkg_ref_block = ("\n/* Begin XCRemoteSwiftPackageReference section */\n" + chr(10).join(pkg_ref_section) +
+                     "\n/* End XCRemoteSwiftPackageReference section */\n") if pkg_ref_section else ""
+    pkg_product_block = ("\n/* Begin XCSwiftPackageProductDependency section */\n" + chr(10).join(pkg_product_section) +
+                         "\n/* End XCSwiftPackageProductDependency section */\n") if pkg_product_section else ""
+    target_pkg_block = ("\n\t\t\tpackageProductDependencies = (\n" + chr(10).join(target_pkg_deps) +
+                        "\n\t\t\t);") if target_pkg_deps else ""
+    project_pkg_block = ("\n\t\t\tpackageReferences = (\n" + chr(10).join(
+        f'\t\t\t\t{oid("pkg:" + url)} /* XCRemoteSwiftPackageReference "{url.rstrip("/").split("/")[-1].removesuffix(".git")}" */,'
+        for url, _, _ in PACKAGES) + "\n\t\t\t);") if PACKAGES else ""
+
     project_settings = """
 \t\t\t\tALWAYS_SEARCH_USER_PATHS = NO;
 \t\t\t\tCLANG_ENABLE_MODULES = YES;
@@ -100,7 +153,7 @@ def main():
 \tobjects = {{
 
 /* Begin PBXBuildFile section */
-{chr(10).join(build_files)}
+{chr(10).join(build_files)}{pkg_build_section}
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -113,6 +166,7 @@ def main():
 \t\t\tisa = PBXFrameworksBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
 \t\t\tfiles = (
+{chr(10).join(fw_entries)}
 \t\t\t);
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t}};
@@ -158,7 +212,7 @@ def main():
 \t\t\t);
 \t\t\tdependencies = (
 \t\t\t);
-\t\t\tname = {TARGET};
+\t\t\tname = {TARGET};{target_pkg_block}
 \t\t\tproductName = {TARGET};
 \t\t\tproductReference = {app_ref} /* {TARGET}.app */;
 \t\t\tproductType = "com.apple.product-type.application";
@@ -189,7 +243,7 @@ def main():
 \t\t\tmainGroup = {main_group};
 \t\t\tproductRefGroup = {prod_group} /* Products */;
 \t\t\tprojectDirPath = "";
-\t\t\tprojectRoot = "";
+\t\t\tprojectRoot = "";{project_pkg_block}
 \t\t\ttargets = (
 \t\t\t\t{target_id} /* {TARGET} */,
 \t\t\t);
@@ -217,7 +271,7 @@ def main():
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t}};
 /* End PBXSourcesBuildPhase section */
-
+{pkg_ref_block}{pkg_product_block}
 /* Begin XCBuildConfiguration section */
 \t\t{cfg_proj_debug} /* Debug */ = {{
 \t\t\tisa = XCBuildConfiguration;

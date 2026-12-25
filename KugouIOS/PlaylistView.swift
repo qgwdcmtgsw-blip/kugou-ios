@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import NukeUI
 
 struct PlaylistView: View {
     let id: String
@@ -75,7 +76,7 @@ struct PlaylistView: View {
                 if !similar.isEmpty { similarBlock }
                 if !comments.isEmpty { commentBlock }
             }
-            .padding(.bottom, 110)
+            .padding(.bottom, 156)
         }
         .coordinateSpace(name: "pl")
         .background(T.bg.ignoresSafeArea())
@@ -240,8 +241,8 @@ struct PlaylistView: View {
 
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: URL(string: coverBig(info?.cover ?? ""))) { phase in
-                if let img = phase.image {
+            LazyImage(url: URL(string: coverBig(info?.cover ?? ""))) { state in
+                if let img = state.image {
                     img.resizable().scaledToFill()
                 } else {
                     T.fill
@@ -251,10 +252,21 @@ struct PlaylistView: View {
             .frame(maxWidth: .infinity)
             .clipped()
 
+            // 1) 底部压暗：封面什么颜色都有，白字只有靠这层才稳定可读
             LinearGradient(
                 stops: [
-                    .init(color: .clear, location: 0.55),
-                    .init(color: T.bg.opacity(0.88), location: 0.86),
+                    .init(color: Color.black.opacity(0.0), location: 0.42),
+                    .init(color: Color.black.opacity(0.58), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 268)
+
+            // 2) 最后一小段融回页面底色，避免图片下边出现硬边
+            LinearGradient(
+                stops: [
+                    .init(color: T.bg.opacity(0.0), location: 0.90),
                     .init(color: T.bg, location: 1.0)
                 ],
                 startPoint: .top,
@@ -264,7 +276,8 @@ struct PlaylistView: View {
 
             Text(info?.name ?? title)
                 .font(.system(size: 24, weight: .heavy))
-                .foregroundColor(T.text)
+                .foregroundColor(.white)
+                .shadow(color: Color.black.opacity(0.35), radius: 6, x: 0, y: 1)
                 .lineSpacing(3)
                 .lineLimit(2)
                 .padding(.horizontal, 16)
@@ -330,12 +343,12 @@ struct PlaylistView: View {
                         Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
                         Text("播放全部").font(.system(size: 15, weight: .semibold))
                     }
-                    .foregroundColor(T.text)
+                    .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
-                    .background(T.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(T.accent, in: RoundedRectangle(cornerRadius: T.r.cover, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KPressStyle())
 
                 Button {
                     store.toggleFavPlaylist(id, name: info?.name ?? title, cover: info?.cover ?? "")
@@ -353,9 +366,13 @@ struct PlaylistView: View {
                     .foregroundColor(favPl ? T.accent : T.text)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
-                    .background(T.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(T.card, in: RoundedRectangle(cornerRadius: T.r.cover, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: T.r.cover, style: .continuous)
+                            .strokeBorder(favPl ? T.accent.opacity(0.45) : T.line, lineWidth: 0.5)
+                    )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KPressStyle())
             }
 
             countBar
@@ -540,8 +557,8 @@ struct PlaylistInfoView: View {
     var body: some View {
         ZStack(alignment: .top) {
             // 背景：封面大图毛玻璃模糊后铺底，仅作背景，前景封面保留清晰大图
-            AsyncImage(url: URL(string: coverBig(info.cover))) { phase in
-                if let img = phase.image {
+            LazyImage(url: URL(string: coverBig(info.cover))) { state in
+                if let img = state.image {
                     img.resizable().scaledToFill()
                 } else {
                     T.fill

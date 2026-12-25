@@ -94,7 +94,7 @@ struct ArtistView: View {
                     if albums.isEmpty { Hint(text: loading ? "加载中…" : "没读到专辑") }
                 }
             }
-            .padding(.bottom, 92)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle(artist.name)
@@ -111,8 +111,10 @@ struct ArtistView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
         .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear { load() }
@@ -206,7 +208,7 @@ struct AlbumView: View {
                 }
                 if songs.isEmpty { Hint(text: loading ? "加载中…" : "没读到歌曲") }
             }
-            .padding(.bottom, 96)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle(info.name)
@@ -221,8 +223,10 @@ struct AlbumView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
         .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear { load() }

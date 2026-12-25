@@ -7,18 +7,21 @@ struct TileCard: View {
     var showSub: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: T.sp.s) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
-                .overlay(KCover(url: tile.cover, radius: 12))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            Text(tile.name)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(T.text)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            if showSub && !tile.sub.isEmpty {
-                Text(tile.sub).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+                .overlay(KCover(url: tile.cover, radius: T.r.cover))
+                .clipShape(RoundedRectangle(cornerRadius: T.r.cover, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tile.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(T.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if showSub && !tile.sub.isEmpty {
+                    Text(tile.sub).font(.system(size: 11)).foregroundColor(T.sub).lineLimit(1)
+                }
             }
         }
     }
@@ -33,10 +36,10 @@ struct PlazaCard: View {
     var showSub: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: T.sp.s) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
-                .overlay(KCover(url: tile.cover, radius: 10))
+                .overlay(KCover(url: tile.cover, radius: T.r.cover))
                 .overlay(alignment: .bottom) {
                     if showPlayCount {
                         HStack(spacing: 3) {
@@ -45,23 +48,24 @@ struct PlazaCard: View {
                                     .font(.system(size: 8, weight: .bold))
                                 Text(numText(tile.playCount))
                                     .font(.system(size: 11, weight: .semibold))
+                                    .monospacedDigit()
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "play.fill")
                                 .font(.system(size: 10, weight: .bold))
                         }
                         .foregroundColor(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.bottom, 6)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 7)
                         .background(
                             LinearGradient(
-                                colors: [Color.black.opacity(0.0), Color.black.opacity(0.45)],
+                                colors: [Color.black.opacity(0.0), Color.black.opacity(0.5)],
                                 startPoint: .top, endPoint: .bottom
                             )
                         )
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: T.r.cover, style: .continuous))
 
             Text(tile.name)
                 .font(.system(size: 13))
@@ -100,18 +104,19 @@ struct SongRow: View {
     private var fav: Bool { store.isFav(song.hash) }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: T.sp.m) {
             if selecting {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 21))
                     .foregroundColor(selected ? T.accent : T.sub.opacity(0.5))
                     .frame(width: 24)
+                    .animation(.easeOut(duration: 0.15), value: selected)
             }
 
-            KCover(url: song.cover, size: large ? 56 : 44, radius: 8)
+            KCover(url: song.cover, size: large ? 56 : 44, radius: T.r.thumb)
                 .overlay {
                     if playing && !selecting {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: T.r.thumb, style: .continuous)
                             .fill(Color.black.opacity(0.38))
                             .overlay(
                                 Image(systemName: "waveform")
@@ -134,7 +139,7 @@ struct SongRow: View {
                     }
                 }
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: T.sp.xs)
 
             if !selecting {
                 Button {
@@ -143,9 +148,10 @@ struct SongRow: View {
                     Image(systemName: fav ? "heart.fill" : "heart")
                         .font(.system(size: large ? 18 : 16))
                         .foregroundColor(fav ? T.accent : T.sub)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(KPressStyle())
 
                 if large {
                     Menu {
@@ -168,13 +174,13 @@ struct SongRow: View {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundColor(T.sub)
-                            .frame(width: 28, height: 30)
+                            .frame(width: 30, height: 32)
                             .contentShape(Rectangle())
                     }
                 }
             }
         }
-        .padding(.vertical, large ? 9 : 4)
+        .padding(.vertical, large ? 10 : 6)
         .contentShape(Rectangle())
         .onTapGesture {
             if selecting {
@@ -191,10 +197,11 @@ struct Hint: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.system(size: 13))
             .foregroundColor(T.sub)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 30)
+            .padding(.vertical, 36)
     }
 }
 
@@ -232,16 +239,16 @@ struct SelectActionBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            barButton("加到队列", "text.badge.plus") {
+            barButton("加到队列", "text.badge.plus", enabled: !pickedSongs.isEmpty) {
                 guard !pickedSongs.isEmpty else { return }
                 player.enqueue(pickedSongs)
                 onDone()
             }
-            barButton("下载", "arrow.down.to.line") {
+            barButton("下载", "arrow.down.to.line", enabled: !pickedSongs.isEmpty) {
                 pickedSongs.forEach { DL.shared.download($0) }
                 onDone()
             }
-            barButton("加到歌单", "plus") {
+            barButton("加到歌单", "plus", enabled: !pickedSongs.isEmpty) {
                 guard !pickedSongs.isEmpty else { return }
                 for s in pickedSongs where !store.isFav(s.hash) {
                     store.favHashes.append(s.hash)
@@ -251,23 +258,30 @@ struct SelectActionBar: View {
         }
         .padding(.top, 10)
         .padding(.bottom, 6)
-        .background(
-            T.bg.opacity(0.98)
-                .overlay(Rectangle().fill(T.line).frame(height: 0.5), alignment: .top)
-                .ignoresSafeArea(edges: .bottom)
-        )
+        .background {
+            ZStack(alignment: .top) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .ignoresSafeArea(edges: .bottom)
+                Rectangle()
+                    .fill(T.line.opacity(0.9))
+                    .frame(height: 0.5)
+            }
+        }
     }
 
-    private func barButton(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+    private func barButton(_ title: String, _ icon: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 19))
                 Text(title).font(.system(size: 12))
             }
-            .foregroundColor(pickedSongs.isEmpty && title != "加到歌单" ? T.sub : T.text)
+            .foregroundColor(enabled ? T.text : T.sub.opacity(0.55))
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KPressStyle())
+        .disabled(!enabled)
     }
 }
 

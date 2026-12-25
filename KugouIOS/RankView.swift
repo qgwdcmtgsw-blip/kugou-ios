@@ -20,28 +20,31 @@ struct RankView: View {
 
     var body: some View {
         NavigationView {
-            VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(0..<groups.count, id: \.self) { i in
-                            Button {
-                                sel = groups[i].id
-                            } label: {
-                                Text("\(groups[i].name) \(tiles.filter { $0.group == "\(groups[i].id)" }.count)")
-                                    .font(.system(size: 13, weight: sel == groups[i].id ? .semibold : .regular))
-                                    .foregroundColor(sel == groups[i].id ? .white : T.dim)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 7)
-                                    .background(sel == groups[i].id ? T.accent : T.fill, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    PageHeader(title: "排行")
+                        .padding(.top, 2)
 
-                ScrollView {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(0..<groups.count, id: \.self) { i in
+                                Button {
+                                    sel = groups[i].id
+                                } label: {
+                                    Text("\(groups[i].name) \(tiles.filter { $0.group == "\(groups[i].id)" }.count)")
+                                        .font(.system(size: 13, weight: sel == groups[i].id ? .semibold : .regular))
+                                        .foregroundColor(sel == groups[i].id ? .white : T.dim)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .background(sel == groups[i].id ? T.accent : T.fill, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 4)
+                    }
+
                     LazyVGrid(columns: cols, spacing: 16) {
                         ForEach(shown) { t in
                             NavigationLink(destination: RankDetailView(rankid: t.id, cid: t.extra, title: t.name)) {
@@ -51,18 +54,14 @@ struct RankView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 90)
+
                     if shown.isEmpty { Hint(text: loading ? "加载中…" : "榜单没拉到") }
                 }
+                .padding(.top, 6)
+                .padding(.bottom, 156)
             }
             .background(T.bg.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("排行").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
-                }
-            }
+            .navigationBarHidden(true)
             .onAppear {
                 if tiles.isEmpty && !loading {
                     loading = true
@@ -107,7 +106,7 @@ struct RankDetailView: View {
                 }
                 if songs.isEmpty { Hint(text: loading ? "加载中…" : "这个榜单暂时没有数据") }
             }
-            .padding(.bottom, 90)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle(title)
@@ -122,8 +121,10 @@ struct RankDetailView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
         .onDisappear { Player.shared.miniBarHidden = false }
         .onAppear {

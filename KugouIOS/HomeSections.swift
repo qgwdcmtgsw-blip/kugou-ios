@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import NukeUI
 
 // MARK: - 首页英雄图（轮播）
 
@@ -62,25 +63,33 @@ private struct HeroCell: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            AsyncImage(url: URL(string: item.image),
-                       transaction: .init(animation: .easeOut(duration: 0.2))) { phase in
-                switch phase {
-                case .success(let img):
+            LazyImage(url: URL(string: item.image)) { state in
+                if let img = state.image {
                     img.resizable().scaledToFill()
-                default:
+                } else {
                     T.fill
                 }
             }
-            LinearGradient(colors: [.clear, .black.opacity(0.6)],
-                           startPoint: .center, endPoint: .bottom)
+            // 浅色海报上原渐变（center → bottom，0.6）压不住白字，改成从 30% 处起步、底部 0.82
+            LinearGradient(
+                stops: [
+                    .init(color: Color.black.opacity(0.0), location: 0.30),
+                    .init(color: Color.black.opacity(0.34), location: 0.66),
+                    .init(color: Color.black.opacity(0.82), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
+                    .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 1)
                     .lineLimit(1)
                 Text("新专辑 · 点按查看")
                     .font(.system(size: 10))
-                    .foregroundColor(.white.opacity(0.85))
+                    .foregroundColor(.white.opacity(0.88))
+                    .shadow(color: Color.black.opacity(0.25), radius: 3, x: 0, y: 1)
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 14)
@@ -124,7 +133,7 @@ struct RecentView: View {
                     }
                 }
             }
-            .padding(.bottom, 96)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("播放历史")
@@ -147,8 +156,10 @@ struct RecentView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
         .onDisappear { Player.shared.miniBarHidden = false }
     }
@@ -239,8 +250,10 @@ struct NewSongsView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in
             Player.shared.miniBarHidden = v
         }
@@ -417,7 +430,7 @@ struct AllPlaylistsView: View {
                 }
             }
             .padding(.top, 4)
-            .padding(.bottom, 100)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("歌单广场")
@@ -852,7 +865,7 @@ struct TagView: View {
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, 96)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("分类")

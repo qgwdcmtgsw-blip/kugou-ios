@@ -157,7 +157,7 @@ struct DownloadsView: View {
                 }
             }
             .padding(.top, 8)
-            .padding(.bottom, 96)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("本地音乐")
@@ -172,8 +172,10 @@ struct DownloadsView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
         .onDisappear { Player.shared.miniBarHidden = false }
     }

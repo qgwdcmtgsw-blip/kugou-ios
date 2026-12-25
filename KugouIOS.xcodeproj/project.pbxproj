@@ -17,6 +17,7 @@
 		5C5C1C08BC6CDB842597B932 /* KugouApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A62008D1E91F5715F33F70C0 /* KugouApp.swift */; };
 		D1D2DD600677832451AF2293 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12EDB006B24EBBADEB29BF62 /* LoginView.swift */; };
 		B83811A4CAF7433CC0832667 /* MineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AA045DF5AC811964975EB0 /* MineView.swift */; };
+		8F64C9B27EBDF344EA95FF01 /* PageKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 512F45CFDCA7522886E8B060 /* PageKit.swift */; };
 		A139585D7CA7D1C452895AF0 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB77CD36DBE5D3DC42F4EE72 /* Player.swift */; };
 		9E25B7AF3F1C631CB9C42327 /* PlaylistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC3E551200B4AEA047E9439 /* PlaylistView.swift */; };
 		D325D2ED2BA124205B190332 /* RankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BB8DE288F70A8CC188426C6 /* RankView.swift */; };
@@ -24,6 +25,10 @@
 		43C3A85F0FE3282985C23A7C /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B85208EAB396502028C1166D /* Store.swift */; };
 		838086257F85A3779D3875E5 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EB0F58926D479CB33E6804B /* Theme.swift */; };
 		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 59DAA59D477A91E75E0468AF /* Assets.xcassets */; };
+		E934D6E599D48F25E76EF9A5 /* Nuke in Frameworks */ = {isa = PBXBuildFile; productRef = 1B3215650278A8A30B8515DB /* Nuke */; };
+		78F2C1BFEE30BA9EAC58E379 /* NukeUI in Frameworks */ = {isa = PBXBuildFile; productRef = 4147E2E17E4F81A49C260801 /* NukeUI */; };
+		832550D39A26BD0196D51330 /* SwiftUIIntrospect in Frameworks */ = {isa = PBXBuildFile; productRef = 0A9FAB0834881C1FED64C989 /* SwiftUIIntrospect */; };
+		E4338780654F04724F5DE753 /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = E3CC12007DC79B885B9B44F3 /* Pow */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +43,7 @@
 		A62008D1E91F5715F33F70C0 /* KugouApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KugouApp.swift; sourceTree = "<group>"; };
 		12EDB006B24EBBADEB29BF62 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		07AA045DF5AC811964975EB0 /* MineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MineView.swift; sourceTree = "<group>"; };
+		512F45CFDCA7522886E8B060 /* PageKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageKit.swift; sourceTree = "<group>"; };
 		AB77CD36DBE5D3DC42F4EE72 /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
 		5FC3E551200B4AEA047E9439 /* PlaylistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistView.swift; sourceTree = "<group>"; };
 		6BB8DE288F70A8CC188426C6 /* RankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankView.swift; sourceTree = "<group>"; };
@@ -53,6 +59,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E934D6E599D48F25E76EF9A5 /* Nuke in Frameworks */,
+				78F2C1BFEE30BA9EAC58E379 /* NukeUI in Frameworks */,
+				832550D39A26BD0196D51330 /* SwiftUIIntrospect in Frameworks */,
+				E4338780654F04724F5DE753 /* Pow in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -80,6 +90,7 @@
 				A62008D1E91F5715F33F70C0 /* KugouApp.swift */,
 				12EDB006B24EBBADEB29BF62 /* LoginView.swift */,
 				07AA045DF5AC811964975EB0 /* MineView.swift */,
+				512F45CFDCA7522886E8B060 /* PageKit.swift */,
 				AB77CD36DBE5D3DC42F4EE72 /* Player.swift */,
 				5FC3E551200B4AEA047E9439 /* PlaylistView.swift */,
 				6BB8DE288F70A8CC188426C6 /* RankView.swift */,
@@ -116,6 +127,12 @@
 			dependencies = (
 			);
 			name = KugouIOS;
+			packageProductDependencies = (
+				1B3215650278A8A30B8515DB /* Nuke */,
+				4147E2E17E4F81A49C260801 /* NukeUI */,
+				0A9FAB0834881C1FED64C989 /* SwiftUIIntrospect */,
+				E3CC12007DC79B885B9B44F3 /* Pow */,
+			);
 			productName = KugouIOS;
 			productReference = 84337AD8D27FCD69AF2C4FC2 /* KugouIOS.app */;
 			productType = "com.apple.product-type.application";
@@ -147,6 +164,11 @@
 			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (
+				73215E311C5CC9C379620FD7 /* XCRemoteSwiftPackageReference "Nuke" */,
+				A0D5EDD4A084B9E1C585D127 /* XCRemoteSwiftPackageReference "swiftui-introspect" */,
+				D17D9222ECBED40153191661 /* XCRemoteSwiftPackageReference "Pow" */,
+			);
 			targets = (
 				42AEFBAE01D2DFD981F7DA7D /* KugouIOS */,
 			);
@@ -179,6 +201,7 @@
 				5C5C1C08BC6CDB842597B932 /* KugouApp.swift in Sources */,
 				D1D2DD600677832451AF2293 /* LoginView.swift in Sources */,
 				B83811A4CAF7433CC0832667 /* MineView.swift in Sources */,
+				8F64C9B27EBDF344EA95FF01 /* PageKit.swift in Sources */,
 				A139585D7CA7D1C452895AF0 /* Player.swift in Sources */,
 				9E25B7AF3F1C631CB9C42327 /* PlaylistView.swift in Sources */,
 				D325D2ED2BA124205B190332 /* RankView.swift in Sources */,
@@ -189,6 +212,56 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		73215E311C5CC9C379620FD7 /* XCRemoteSwiftPackageReference "Nuke" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kean/Nuke";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.2.3;
+			};
+		};
+		A0D5EDD4A084B9E1C585D127 /* XCRemoteSwiftPackageReference "swiftui-introspect" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/siteline/swiftui-introspect";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 26.0.0;
+			};
+		};
+		D17D9222ECBED40153191661 /* XCRemoteSwiftPackageReference "Pow" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/EmergeTools/Pow";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.6;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1B3215650278A8A30B8515DB /* Nuke */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 73215E311C5CC9C379620FD7 /* XCRemoteSwiftPackageReference "Nuke" */;
+			productName = Nuke;
+		};
+		4147E2E17E4F81A49C260801 /* NukeUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 73215E311C5CC9C379620FD7 /* XCRemoteSwiftPackageReference "Nuke" */;
+			productName = NukeUI;
+		};
+		0A9FAB0834881C1FED64C989 /* SwiftUIIntrospect */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A0D5EDD4A084B9E1C585D127 /* XCRemoteSwiftPackageReference "swiftui-introspect" */;
+			productName = SwiftUIIntrospect;
+		};
+		E3CC12007DC79B885B9B44F3 /* Pow */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D17D9222ECBED40153191661 /* XCRemoteSwiftPackageReference "Pow" */;
+			productName = Pow;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C19BB360D63F1BA9F02BAB59 /* Debug */ = {

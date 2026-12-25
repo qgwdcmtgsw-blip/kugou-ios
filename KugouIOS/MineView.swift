@@ -15,6 +15,16 @@ struct MineView: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    PageHeader(title: "我的", inset: 0) {
+                        NavigationLink(destination: SettingsView()) {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(T.dim)
+                                .frame(width: 38, height: 38)
+                                .background(T.fill, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     themeCard
                     hero
                     chipRows
@@ -23,20 +33,10 @@ struct MineView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 96)
+                .padding(.bottom, 156)
             }
             .background(T.bg.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("我的").font(.system(size: 15, weight: .semibold)).foregroundColor(T.text)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    NavigationLink(destination: SettingsView()) {
-                        Image(systemName: "gearshape").foregroundColor(T.dim)
-                    }
-                }
-            }
+            .navigationBarHidden(true)
             .onAppear {
                 if store.loggedIn && !loaded { loadMine() }
             }
@@ -54,15 +54,12 @@ struct MineView: View {
                     .foregroundColor(T.accent)
                 Text("外观主题").font(.system(size: 13, weight: .semibold)).foregroundColor(T.text)
             }
-            Picker("", selection: Binding(
-                get: { store.theme },
-                set: { store.theme = $0 }
-            )) {
-                Text("跟随系统").tag("auto")
-                Text("浅色").tag("light")
-                Text("深色").tag("dark")
-            }
-            .pickerStyle(.segmented)
+            KSegmented(labels: ["跟随系统", "浅色", "深色"],
+                       tags: ["auto", "light", "dark"],
+                       selection: Binding(
+                        get: { store.theme },
+                        set: { store.theme = $0 }
+                       ))
             Text("白天用浅色更通透，夜间用深色更护眼；选「跟随系统」会随手机外观自动切换。")
                 .font(.system(size: 10))
                 .foregroundColor(T.sub)
@@ -280,7 +277,7 @@ struct FavoritesView: View {
                     }
                 }
             }
-            .padding(.bottom, 96)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("我的收藏")
@@ -295,8 +292,10 @@ struct FavoritesView: View {
         .overlay(alignment: .bottom) {
             if sel.selecting {
                 SelectActionBar(pickedSongs: pickedSongs) { sel.close() }
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: sel.selecting)
         .onChange(of: sel.selecting) { v in Player.shared.miniBarHidden = v }
         .onDisappear { Player.shared.miniBarHidden = false }
     }
@@ -336,30 +335,23 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("外观").font(.system(size: 12)).foregroundColor(T.dim)
-                    Picker("", selection: $theme) {
-                        Text("跟随系统").tag("auto")
-                        Text("浅色").tag("light")
-                        Text("深色").tag("dark")
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: theme) { v in store.theme = v }
+                    KSegmented(labels: ["跟随系统", "浅色", "深色"],
+                               tags: ["auto", "light", "dark"],
+                               selection: $theme)
+                        .onChange(of: theme) { v in store.theme = v }
                 }
                 .padding(14)
                 .kCard(14)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("音质").font(.system(size: 12)).foregroundColor(T.dim)
-                    Picker("", selection: $quality) {
-                        Text("自动").tag("auto")
-                        Text("128K").tag("128")
-                        Text("320K").tag("320")
-                        Text("无损").tag("flac")
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: quality) { v in
-                        store.quality = v
-                        Player.shared.reloadCurrent(keepPosition: true)
-                    }
+                    KSegmented(labels: ["自动", "128K", "320K", "无损"],
+                               tags: ["auto", "128", "320", "flac"],
+                               selection: $quality)
+                        .onChange(of: quality) { v in
+                            store.quality = v
+                            Player.shared.reloadCurrent(keepPosition: true)
+                        }
                 }
                 .padding(14)
                 .kCard(14)
@@ -388,7 +380,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
             }
             .padding(16)
-            .padding(.bottom, 90)
+            .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
         .navigationTitle("设置")
