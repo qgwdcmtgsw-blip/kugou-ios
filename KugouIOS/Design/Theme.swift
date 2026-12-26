@@ -5,34 +5,42 @@ import NukeUI
 /// 设计令牌：跟安卓端、网页端同一套（青绿 accent / 卡片化 / 大圆角）
 enum T {
     // MARK: 主色
-    static let accent = Color(hex: 0x12C2A0)
-    static let accentDeep = Color(hex: 0x0EA5A0)
+    static let accent = Color(hex: 0x23D3B0)
+    static let accentDeep = Color(hex: 0x0FA98C)
     /// 主色淡底（chip / 高亮块用）
-    static let accentSoft = dyn(0xE2F8F3, 0x0F2E29)
+    static let accentSoft = dyn(0xDFF8F1, 0x0E2B26)
+    /// 辅助色：靛紫，只用于渐变与强调描边
+    static let violet = Color(hex: 0x6E7BFF)
 
     // MARK: 底色与层次
     /// 页面底色：亮色偏冷白，暗色压深一档，让卡片能"浮"起来
-    static let bg = dyn(0xF6F7F9, 0x0B0D10)
-    static let card = dyn(0xFFFFFF, 0x161A20)
-    static let cardSoft = dyn(0xFBFCFD, 0x11151A)
-    static let text = dyn(0x0E1218, 0xF3F5F8)
-    static let dim = dyn(0x5B6577, 0x9BA4B4)
-    static let sub = dyn(0x8B94A3, 0x7B8492)
-    static let line = dyn(0xE7EBF1, 0x242A33)
-    static let fill = dyn(0xEFF2F6, 0x1F242B)
+    static let bg = dyn(0xF4F6FA, 0x07090D)
+    static let card = dyn(0xFFFFFF, 0x12161D)
+    static let cardSoft = dyn(0xFAFBFD, 0x0D1117)
+    static let text = dyn(0x0B0F16, 0xF4F7FA)
+    static let dim = dyn(0x55607A, 0x99A3B5)
+    static let sub = dyn(0x8892A6, 0x74808F)
+    static let line = dyn(0xE6EAF2, 0x1E2430)
+    static let fill = dyn(0xEDF0F6, 0x1A2029)
     /// 占位渐变的深端
-    static let fillDeep = dyn(0xE5EAF0, 0x272D36)
+    static let fillDeep = dyn(0xE2E7EF, 0x232A35)
+
+    /// 品牌渐变（主色 → 靛紫），只用在少数强调位
+    static var brandGradient: LinearGradient {
+        LinearGradient(colors: [accent, violet],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 
     // MARK: 圆角（三级，全项目统一）
     enum r {
         /// 卡片、面板
-        static let card: CGFloat = 16
+        static let card: CGFloat = 20
         /// 封面图
-        static let cover: CGFloat = 12
+        static let cover: CGFloat = 14
         /// 列表缩略图
-        static let thumb: CGFloat = 8
+        static let thumb: CGFloat = 10
         /// 小标签
-        static let chip: CGFloat = 10
+        static let chip: CGFloat = 12
     }
 
     // MARK: 间距（4pt 网格）

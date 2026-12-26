@@ -30,6 +30,7 @@ struct MineView: View {
                     chipRows
                     recentBlock
                     mineBlock
+                    apiEntryCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -45,6 +46,34 @@ struct MineView: View {
     }
 
     // MARK: 外观主题（对齐飞牛：主题卡放在最上面）
+
+    /// 开发者入口：254 个上游接口都能在 App 里逐个调用
+    private var apiEntryCard: some View {
+        NavigationLink(destination: ApiConsoleView()) {
+            HStack(spacing: 12) {
+                Image(systemName: "terminal.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(T.accent)
+                    .frame(width: 36, height: 36)
+                    .background(T.accentSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("API 控制台")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(T.text)
+                    Text("\(ApiCatalog.count) 个上游接口，可逐个调用")
+                        .font(.system(size: 11))
+                        .foregroundColor(T.sub)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(T.sub)
+            }
+            .padding(14)
+            .kCard(14)
+        }
+        .buttonStyle(.plain)
+    }
 
     private var themeCard: some View {
         VStack(alignment: .leading, spacing: 9) {
