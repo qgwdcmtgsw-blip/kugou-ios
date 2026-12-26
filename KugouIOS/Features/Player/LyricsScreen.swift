@@ -25,42 +25,28 @@ struct PlayerLyricPage: View {
                 Hint(text: player.current == nil ? "还没在放歌" : "这首歌暂时没有歌词")
                 Spacer()
             } else {
-                ZStack {
-                    // 毛玻璃底：在封面的糊色之上再压一层磨砂，歌词像浮在玻璃上
-                    Rectangle()
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.04), Color.clear,
-                                         Color.black.opacity(0.10)],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                        )
-                        .ignoresSafeArea()
-
-                    LyricScrollUIKit(
-                        lines: player.lyric,
-                        cur: cur,
-                        style: style,
-                        onPick: { idx in
-                            guard idx >= 0, idx < player.lyric.count else { return }
-                            player.seekTo(sec: player.lyric[idx].time)
-                        }
+                LyricScrollUIKit(
+                    lines: player.lyric,
+                    cur: cur,
+                    style: style,
+                    onPick: { idx in
+                        guard idx >= 0, idx < player.lyric.count else { return }
+                        player.seekTo(sec: player.lyric[idx].time)
+                    }
+                )
+                // 上下两端渐隐：行淡出画面时不会硬切
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.00),
+                            .init(color: .black, location: 0.10),
+                            .init(color: .black, location: 0.90),
+                            .init(color: .clear, location: 1.00),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
-                    // 上下两端渐隐：行淡出画面时不会硬切
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.00),
-                                .init(color: .black, location: 0.10),
-                                .init(color: .black, location: 0.90),
-                                .init(color: .clear, location: 1.00),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                }
+                )
             }
         }
     }

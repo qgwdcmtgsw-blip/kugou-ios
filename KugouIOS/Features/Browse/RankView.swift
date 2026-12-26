@@ -10,9 +10,9 @@ struct RankView: View {
         (1, "官方榜"), (2, "地区榜"), (3, "特色榜"), (4, "国际榜"), (5, "曲风榜")
     ]
 
-    private let cols = [GridItem(.flexible(), spacing: 12),
-                        GridItem(.flexible(), spacing: 12),
-                        GridItem(.flexible(), spacing: 12)]
+    /// 两列：榜单封面比三列大一倍，榜单名和更新时间看得清
+    private let cols = [GridItem(.flexible(), spacing: 14),
+                        GridItem(.flexible(), spacing: 14)]
 
     private var shown: [Tile] {
         tiles.filter { $0.group == "\(sel)" }
@@ -45,7 +45,7 @@ struct RankView: View {
                         .padding(.vertical, 4)
                     }
 
-                    LazyVGrid(columns: cols, spacing: 16) {
+                    LazyVGrid(columns: cols, spacing: 18) {
                         ForEach(shown) { t in
                             NavigationLink(destination: RankDetailView(rankid: t.id, cid: t.extra, title: t.name)) {
                                 PlazaCard(tile: t, showPlayCount: false, showSub: true)

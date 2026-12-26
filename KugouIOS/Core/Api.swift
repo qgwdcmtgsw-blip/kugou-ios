@@ -968,6 +968,28 @@ final class Api {
         return "https://imge.kugou.com/mvpic/" + (p.hasPrefix("/") ? String(p.dropFirst()) : p)
     }
 
+    /// 搜索联想：边输入边出候选词（/search/suggest）
+    func suggest(_ kw: String, _ cb: @escaping ([String]) -> Void) {
+        guard !kw.isEmpty else { cb([]); return }
+        get("/search/suggest", ["keywords": kw]) { o in
+            var out: [String] = []
+            for block in jobjs(o, "data") {
+                for rec in jobjs(block, "RecordDatas") {
+                    let h = sval(rec, "HintInfo", "keyword")
+                    if !h.isEmpty, !out.contains(h) { out.append(h) }
+                }
+            }
+            cb(Array(out.prefix(10)))
+        }
+    }
+
+    /// 歌手详情：粉丝数、简介、MV 数等（/artist/detail）
+    func artistDetail(id: String, _ cb: @escaping ([String: Any]?) -> Void) {
+        get("/artist/detail", ["id": id]) { o in
+            cb(o?["data"] as? [String: Any])
+        }
+    }
+
     func artistSongs(id: String, page: Int = 1, _ cb: @escaping ([Song]) -> Void) {
         get("/artist/audios", ["id": id, "page": "\(page)", "pagesize": "60", "sort": "hot"]) { o in
             cb(self.songList(jobjs(o, "data")) { self.mapFlat($0) })

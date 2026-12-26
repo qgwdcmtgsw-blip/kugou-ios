@@ -17,6 +17,7 @@ struct SearchView: View {
     @State private var hot: [String] = []
     @State private var pending = 0
     @State private var searched = false
+    @State private var suggests: [String] = []
     @FocusState private var focused: Bool
 
     // MARK: - 分页状态（各类型独立页码 / 是否还有更多 / 是否正在加载下一页）
@@ -43,8 +44,14 @@ struct SearchView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 14) {
-                    PageHeader(title: "搜索")
-                    searchBar
+                    // 大标题 + 搜索框合成一个头部，比原来「标题、搜索框各自一行」更紧
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("搜索")
+                            .font(.system(size: 30, weight: .heavy))
+                            .foregroundColor(T.text)
+                        searchBar
+                    }
+                    .padding(.horizontal, 16)
                     if searched { chips }
                     content
                 }
@@ -72,6 +79,10 @@ struct SearchView: View {
                     .focused($focused)
                     .submitLabel(.search)
                     .onSubmit { doSearch(kw) }
+                    .onChange(of: kw) { v in
+                        if v.isEmpty { suggests = [] ; return }
+                        Api.shared.suggest(v) { suggests = $0 }
+                    }
                 if !kw.isEmpty {
                     Button { resetAll() } label: {
                         Image(systemName: "xmark.circle.fill").foregroundColor(T.sub)
@@ -83,11 +94,15 @@ struct SearchView: View {
             .background(T.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             Button { doSearch(kw) } label: {
-                Text("搜索").font(.system(size: 14, weight: .semibold)).foregroundColor(T.accent)
+                Text("搜索")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 18)
+                    .frame(height: 42)
+                    .background(T.accent, in: Capsule())
             }
+            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
     }
 
     private var chips: some View {
@@ -113,11 +128,49 @@ struct SearchView: View {
         }
     }
 
+    /// 输入联想：边打边出候选词，点一下直接搜（对接 /search/suggest）
+    private var suggestBlock: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(suggests.enumerated()), id: \.offset) { _, s in
+                Button {
+                    kw = s
+                    suggests = []
+                    doSearch(s)
+                    focused = false
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 12))
+                            .foregroundColor(T.sub)
+                        Text(s)
+                            .font(.system(size: 14))
+                            .foregroundColor(T.text)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.left")
+                            .font(.system(size: 11))
+                            .foregroundColor(T.sub.opacity(0.55))
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if s != suggests.last {
+                    Divider().background(T.line).padding(.leading, 38)
+                }
+            }
+        }
+        .kCard(14)
+        .padding(.horizontal, 16)
+    }
+
     // MARK: 内容区
 
     @ViewBuilder
     private var content: some View {
         if !searched {
+            if !suggests.isEmpty { suggestBlock }
             entryGrid
             historyBlock
             hotBlock
