@@ -136,14 +136,17 @@ struct RecentView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("播放历史")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("播放历史")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                HStack(spacing: 14) {
+                HStack(spacing: 9) {
                     if !list.isEmpty {
                         Button { store.clearRecent() } label: {
-                            Image(systemName: "trash").foregroundColor(T.dim)
+                            Image(systemName: "trash")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(T.dim)
+                                .frame(width: 30, height: 30)
+                                .background(T.fill, in: Circle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -238,8 +241,7 @@ struct NewSongsView: View {
             }
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("新歌速递")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("新歌速递")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 SelectToolbar(sel: sel, allSongs: songs) {
@@ -352,8 +354,7 @@ struct SingerListView: View {
             }
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("歌手")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("歌手")
         .onAppear { if artists.isEmpty { load() } }
     }
 
@@ -433,8 +434,7 @@ struct AllPlaylistsView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("歌单广场")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("歌单广场")
         .sheet(isPresented: $showMenu) {
             PlazaMenuSheet(groups: groups, pins: $pins, current: cat,
                            onPick: pick, onChange: savePins)
@@ -580,14 +580,15 @@ struct PlazaMenuSheet: View {
                 .padding(.bottom, 40)
             }
             .background(T.bg.ignoresSafeArea())
-            .navigationTitle("所有分类")
-            .navigationBarTitleDisplayMode(.inline)
+            .kNav("所有分类")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundColor(T.text)
+                            .frame(width: 32, height: 32)
+                            .background(T.fill, in: Circle())
                     }
                 }
             }
@@ -868,8 +869,7 @@ struct TagView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("分类")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("分类")
         .onAppear {
             if groups.isEmpty {
                 Api.shared.playlistTags { list in
@@ -916,8 +916,7 @@ struct TagPlaylistsView: View {
             }
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle(tag.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav(tag.name)
         .onAppear { if tiles.isEmpty { load() } }
     }
 

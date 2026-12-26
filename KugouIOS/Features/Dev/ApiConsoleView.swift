@@ -29,8 +29,7 @@ struct ApiConsoleView: View {
             .padding(.bottom, 40)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("API 控制台")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("API 控制台")
         .sheet(item: $picked) { ep in
             ApiRunnerView(endpoint: ep)
         }
@@ -205,11 +204,18 @@ struct ApiRunnerView: View {
             }
             .padding(16)
             .background(T.bg.ignoresSafeArea())
-            .navigationTitle("调试")
-            .navigationBarTitleDisplayMode(.inline)
+            .kNav("调试")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("关闭") { dismiss() }
+                    Button { dismiss() } label: {
+                        Text("关闭")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(T.dim)
+                            .padding(.horizontal, 13)
+                            .frame(height: 30)
+                            .background(T.fill, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

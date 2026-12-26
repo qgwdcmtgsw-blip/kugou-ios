@@ -340,8 +340,7 @@ struct FavoritesView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("我的收藏")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("我的收藏")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 SelectToolbar(sel: sel, allSongs: list) {
@@ -443,8 +442,7 @@ struct SettingsView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("设置")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("设置")
         .onAppear {
             base = store.baseUrl
             quality = store.quality
@@ -474,7 +472,6 @@ struct AboutView: View {
             .padding(16)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("关于")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("关于")
     }
 }

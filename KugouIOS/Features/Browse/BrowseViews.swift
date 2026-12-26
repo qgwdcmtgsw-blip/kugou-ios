@@ -99,8 +99,7 @@ struct ArtistView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle(artist.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav(artist.name)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if tab == 0 {
@@ -251,8 +250,7 @@ struct AlbumView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle(info.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav(info.name)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 SelectToolbar(sel: sel, allSongs: songs) {
@@ -401,8 +399,7 @@ struct MvView: View {
             Spacer(minLength: 0)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle(mv.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav(mv.name)
         .onAppear { load() }
         .onDisappear { player?.pause() }
     }

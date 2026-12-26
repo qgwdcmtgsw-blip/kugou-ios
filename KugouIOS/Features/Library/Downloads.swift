@@ -160,8 +160,7 @@ struct DownloadsView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("本地音乐")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("本地音乐")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 SelectToolbar(sel: sel, allSongs: list) {
@@ -269,8 +268,7 @@ struct RadioView: View {
                                center: .top, startRadius: 8, endRadius: 340)
             }.ignoresSafeArea()
         )
-        .navigationTitle("私人电台")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("私人电台")
         .onAppear {
             if player.queueSongs.isEmpty { fetch() }
         }

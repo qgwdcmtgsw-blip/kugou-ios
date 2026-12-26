@@ -26,7 +26,15 @@ struct LoginView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("关闭") { dismiss() }.foregroundColor(T.dim)
+                    Button { dismiss() } label: {
+                        Text("关闭")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(T.dim)
+                            .padding(.horizontal, 13)
+                            .frame(height: 30)
+                            .background(T.fill, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

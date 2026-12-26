@@ -294,33 +294,51 @@ struct SelectToolbar: View {
     private var allPicked: Bool { !allSongs.isEmpty && sel.picked.count >= allSongs.count }
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 9) {
             if sel.selecting {
                 Button { sel.toggleAll(allSongs) } label: {
                     HStack(spacing: 5) {
                         Image(systemName: allPicked ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 14, weight: .semibold))
                         Text("全选").font(.system(size: 15, weight: .medium))
                     }
                     .foregroundColor(T.text)
+                    .padding(.horizontal, 11)
+                    .frame(height: 30)
+                    .background(T.fill, in: Capsule())
                 }
                 .buttonStyle(.plain)
 
                 Button { sel.close() } label: {
-                    Text("完成").font(.system(size: 16, weight: .semibold)).foregroundColor(T.accent)
+                    Text("完成")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 13)
+                        .frame(height: 30)
+                        .background(T.brandGradient, in: Capsule())
                 }
                 .buttonStyle(.plain)
             } else {
                 if let playAction {
                     Button { playAction() } label: {
-                        Image(systemName: "play.fill").foregroundColor(T.accent)
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(T.accentDeep)
+                            .frame(width: 30, height: 30)
+                            .background(T.accentSoft, in: Circle())
                     }
+                    .buttonStyle(.plain)
                     .disabled(allSongs.isEmpty)
                 }
                 Button {
                     sel.picked.removeAll()
                     sel.selecting = true
                 } label: {
-                    Image(systemName: "list.bullet").foregroundColor(T.dim)
+                    Image(systemName: "list.bullet")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(T.dim)
+                        .frame(width: 30, height: 30)
+                        .background(T.fill, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(allSongs.isEmpty)

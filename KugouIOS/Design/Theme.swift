@@ -180,4 +180,30 @@ extension View {
             self
         }
     }
+
+    /// 二级页统一导航栏：实底页面底色 + 16pt 半粗标题 + 主题色返回箭头 + 胶囊按钮
+    @ViewBuilder
+    func kNav(_ title: String) -> some View {
+        if #available(iOS 16.0, *) {
+            self
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(T.bg, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .tint(T.text)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(T.text)
+                            .lineLimit(1)
+                    }
+                }
+        } else {
+            self
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .tint(T.text)
+        }
+    }
 }

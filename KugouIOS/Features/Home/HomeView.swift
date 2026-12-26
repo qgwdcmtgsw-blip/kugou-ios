@@ -541,8 +541,7 @@ struct DailyView: View {
             }
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle("每日推荐")
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav("每日推荐")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 SelectToolbar(sel: sel, allSongs: songs) {

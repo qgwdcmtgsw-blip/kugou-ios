@@ -189,9 +189,11 @@ struct PlaylistView: View {
 
                     Button { closeSelect() } label: {
                         Text("完成")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(T.accent)
-                            .frame(height: 34)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 13)
+                            .frame(height: 30)
+                            .background(T.brandGradient, in: Capsule())
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -204,9 +206,10 @@ struct PlaylistView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundColor(T.text)
-                            .frame(width: 34, height: 34)
+                            .frame(width: 32, height: 32)
+                            .background(T.fill, in: Circle())
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

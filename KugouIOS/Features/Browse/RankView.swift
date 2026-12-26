@@ -110,8 +110,7 @@ struct RankDetailView: View {
             .padding(.bottom, 156)
         }
         .background(T.bg.ignoresSafeArea())
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .kNav(title)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 SelectToolbar(sel: sel, allSongs: songs) {
