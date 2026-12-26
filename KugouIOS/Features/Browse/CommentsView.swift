@@ -67,7 +67,6 @@ struct CommentsView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(items) { c in
                             row(c)
-                            Divider().background(line).padding(.leading, 58)
                         }
                         if !end {
                             Button {
@@ -92,14 +91,14 @@ struct CommentsView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text("评论").font(.system(size: 15, weight: .semibold)).foregroundColor(txt)
+        HStack(spacing: 9) {
+            Text("评论").font(.system(size: 18, weight: .heavy)).foregroundColor(txt)
             if count > 0 {
                 Text(numText(count))
-                    .font(.system(size: 11))
-                    .foregroundColor(sub)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(fill, in: Capsule())
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(T.accent)
+                    .padding(.horizontal, 8).padding(.vertical, 2.5)
+                    .background(T.accentSoft, in: Capsule())
             }
             Spacer()
             if let close = onClose {
@@ -107,28 +106,33 @@ struct CommentsView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(dim)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
+                        .background(fill, in: Circle())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
     }
 
     private func row(_ c: CommentItem) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            KCover(url: c.avatar, size: 34, radius: 17)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 11) {
+            KCover(url: c.avatar, size: 36, radius: 18)
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(c.user.isEmpty ? "酷狗用户" : c.user)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(dim)
                         .lineLimit(1)
+                    if !c.time.isEmpty {
+                        Text(c.time).font(.system(size: 10)).foregroundColor(sub)
+                    }
                     Spacer(minLength: 0)
                     if !c.likes.isEmpty {
                         HStack(spacing: 3) {
-                            Image(systemName: "heart").font(.system(size: 10))
+                            Image(systemName: "heart.fill").font(.system(size: 10))
                             Text(c.likes).font(.system(size: 10))
                         }
                         .foregroundColor(sub)
@@ -137,14 +141,14 @@ struct CommentsView: View {
                 Text(c.content)
                     .font(.system(size: 14))
                     .foregroundColor(txt)
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
-                if !c.time.isEmpty {
-                    Text(c.time).font(.system(size: 10)).foregroundColor(sub)
-                }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(12)
+        .background(fill.opacity(0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
     }
 
     private func load() {
