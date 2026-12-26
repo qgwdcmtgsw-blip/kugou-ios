@@ -100,33 +100,64 @@ struct MineView: View {
     }
 
     private var hero: some View {
-        HStack(spacing: 14) {
-            if store.avatar.isEmpty {
-                Circle().fill(T.fill).frame(width: 62, height: 62)
-                    .overlay(Image(systemName: "person.fill").foregroundColor(T.sub))
-            } else {
-                KCover(url: store.avatar, size: 62, radius: 31)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                if store.avatar.isEmpty {
+                    Circle().fill(Color.white.opacity(0.16)).frame(width: 66, height: 66)
+                        .overlay(Image(systemName: "person.fill").font(.system(size: 24)).foregroundColor(.white.opacity(0.85)))
+                } else {
+                    KCover(url: store.avatar, size: 66, radius: 33)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(store.loggedIn ? (store.nickname.isEmpty ? "已登录" : store.nickname) : "未登录")
+                        .font(.system(size: 21, weight: .heavy))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(store.loggedIn ? "uid \(store.userId)" : "登录后同步歌单与收藏")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Button { onLogin() } label: {
+                    Text(store.loggedIn ? "切换" : "登录")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.18), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(store.loggedIn ? (store.nickname.isEmpty ? "已登录" : store.nickname) : "未登录")
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundColor(T.text)
-                    .lineLimit(1)
-                Text(store.loggedIn ? "uid \(store.userId)" : "点右边登录，同步我的歌单")
-                    .font(.system(size: 11)).foregroundColor(T.dim)
+
+            HStack(spacing: 0) {
+                heroStat("\(store.favHashes.count)", "收藏")
+                Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1, height: 22)
+                heroStat("\(store.downloads.count)", "已下载")
+                Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1, height: 22)
+                heroStat("\(store.recent.count)", "最近播放")
             }
-            Spacer()
-            Button { onLogin() } label: {
-                Text(store.loggedIn ? "切换" : "登录")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(T.accent)
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .overlay(Capsule().stroke(T.accent.opacity(0.5), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
         }
-        .padding(14)
-        .kCard(16)
+        .padding(16)
+        .background(
+            ZStack {
+                T.brandGradient
+                LinearGradient(colors: [Color.black.opacity(0.26), Color.black.opacity(0.04)],
+                               startPoint: .bottom, endPoint: .top)
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: T.r.card, style: .continuous))
+        .shadow(color: T.accent.opacity(0.22), radius: 18, y: 8)
+    }
+
+    private func heroStat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.system(size: 15, weight: .heavy)).foregroundColor(.white)
+            Text(label).font(.system(size: 10.5)).foregroundColor(.white.opacity(0.62))
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: 两行快捷 chips（对齐飞牛的按钮排布）

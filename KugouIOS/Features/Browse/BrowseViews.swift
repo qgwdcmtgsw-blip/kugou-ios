@@ -53,6 +53,8 @@ struct ArtistView: View {
     @State private var albums: [Album] = []
     @State private var tab = 0
     @State private var loading = true
+    /// /artist/detail 返回的资料（粉丝数、简介等）
+    @State private var detail: [String: Any] = [:]
     @StateObject private var sel = SelectModel()
 
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -121,23 +123,58 @@ struct ArtistView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
-            KCover(url: artist.avatar, size: 78, radius: 39)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(artist.name)
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundColor(T.text)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    if !artist.songs.isEmpty { Text(artist.songs) }
-                    if !artist.fans.isEmpty { Text(artist.fans + " 粉丝") }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                KCover(url: artist.avatar, size: 84, radius: 42)
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(artist.name)
+                        .font(.system(size: 22, weight: .heavy))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    HStack(spacing: 10) {
+                        stat("\(songs.count)", "首")
+                        stat("\(albums.count)", "专辑")
+                        if !fansText.isEmpty { stat(fansText, "粉丝") }
+                    }
                 }
-                .font(.system(size: 11)).foregroundColor(T.dim)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            if !introText.isEmpty {
+                Text(introText)
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.white.opacity(0.62))
+                    .lineLimit(2)
+            }
         }
+        .padding(16)
+        .background(
+            ZStack {
+                T.brandGradient
+                LinearGradient(colors: [Color.black.opacity(0.30), Color.black.opacity(0.05)],
+                               startPoint: .bottom, endPoint: .top)
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: T.r.card, style: .continuous))
         .padding(.horizontal, 16)
-        .padding(.top, 10)
+        .padding(.top, 8)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        HStack(spacing: 3) {
+            Text(value).font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+            Text(label).font(.system(size: 11)).foregroundColor(.white.opacity(0.6))
+        }
+    }
+
+    /// 优先用 /artist/detail 的粉丝数，拿不到就退回搜索接口给的字符串
+    private var fansText: String {
+        let n = ival(detail, "fanscount")
+        return n > 0 ? numText(n) : artist.fans
+    }
+
+    private var introText: String {
+        sval(detail, "intro", "profile", "short_desc")
     }
 
     private var chips: some View {
@@ -168,6 +205,9 @@ struct ArtistView: View {
         }
         Api.shared.artistAlbums(id: artist.id) { list in
             albums = list
+        }
+        Api.shared.artistDetail(id: artist.id) { d in
+            if let d = d { detail = d }
         }
     }
 }
