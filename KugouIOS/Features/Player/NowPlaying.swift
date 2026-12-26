@@ -292,7 +292,8 @@ struct PlayerView: View {
             // 2) 延展层：20×44 的小图铺满 + 模糊，只保留原图纵向色彩分布，看不到画面内容
             //    放大 1.3 倍是为了让模糊产生的透明边跑到屏幕外，否则四周会透出底色发白
             //    封面页只压 4%，让顶部延展色和封面天空亮度接近，接缝才不突兀
-            if let small = artSmall {
+            // 小图还没生成时用大图兜底，保证任何情况下都有糊色背景，不会退化成纯色
+            if let small = artSmall ?? art {
                 Image(uiImage: small)
                     .resizable()
                     .scaledToFill()

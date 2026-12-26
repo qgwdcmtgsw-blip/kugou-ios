@@ -303,10 +303,39 @@ struct HomeView: View {
             }
             .padding(.horizontal, 16)
 
-            ForEach(Array(daily.prefix(5).enumerated()), id: \.element.id) { i, s in
-                SongRow(song: s, index: i, songs: daily, large: true)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 16)
+            // 横滑大封面卡：比一列歌单行更抓眼，也更像正经音乐 App 的首页
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(daily.prefix(12).enumerated()), id: \.element.id) { i, s in
+                        Button {
+                            player.play(daily, at: i, from: "每日推荐")
+                        } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                KCover(url: s.cover, size: 134, radius: 14)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        Image(systemName: "play.circle.fill")
+                                            .symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, T.accent)
+                                            .font(.system(size: 23))
+                                            .padding(7)
+                                            .shadow(color: .black.opacity(0.28), radius: 4, y: 1)
+                                    }
+                                Text(s.name)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(T.text)
+                                    .lineLimit(1)
+                                Text(s.singer)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(T.sub)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 134, alignment: .leading)
+                        }
+                        .buttonStyle(KPressStyle())
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 2)
             }
         }
     }
