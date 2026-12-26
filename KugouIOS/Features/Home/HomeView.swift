@@ -571,6 +571,7 @@ struct HomeView: View {
             VStack(spacing: 0) {
                 ForEach(Array(picks.enumerated()), id: \.element.id) { i, s in
                     SongRow(song: s, index: i, songs: picks, source: "每日推荐", large: true)
+                        .padding(.horizontal, 16)
                 }
             }
         }
@@ -774,8 +775,9 @@ struct HomeView: View {
             }
         }
         if recSongs.isEmpty {
-            Api.shared.recommendSongs { title, list in
-                recTitle = title
+            // 猜你喜欢改走红心电台：/ai/free/radio/song
+            Api.shared.aiFreeRadio { list in
+                recTitle = "红心电台"
                 recSongs = list
             }
         }

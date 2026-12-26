@@ -1,15 +1,12 @@
 name: ios-build
 
+# 已改为本地构建（./build_local.sh），push 不再触发 Actions
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths-ignore:
-      - '**.md'
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

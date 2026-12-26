@@ -49,7 +49,7 @@ struct PlayerRelatedView: View {
                             infoCard(s)
                             if let r = rank, !r.rows.isEmpty { rankCard(r) }
                             if !similarSongs.isEmpty {
-                                songCard("相似歌曲", similarSongs.count, similarSongs)
+                                songCard("AI 推荐", similarSongs.count, similarSongs)
                             }
                             if !versions.isEmpty {
                                 songCard("更多版本", versions.count, versions)
@@ -429,11 +429,10 @@ struct PlayerRelatedView: View {
                 if !list.isEmpty { mvs = Array(list.prefix(6)) }
             }
         }
-        if !s.singer.isEmpty {
-            Api.shared.searchSongs(s.singer) { list in
-                let filtered = list.filter { $0.hash != s.hash }
-                if !filtered.isEmpty { similar = Array(filtered.prefix(8)) }
-            }
+        // 相似歌曲换成 AI 推荐：/ai/recommend?album_audio_id=
+        Api.shared.aiRecommend(albumAudioId: s.albumAudioId) { list in
+            let filtered = list.filter { $0.hash != s.hash }
+            if !filtered.isEmpty { similar = Array(filtered.prefix(8)) }
         }
     }
 }

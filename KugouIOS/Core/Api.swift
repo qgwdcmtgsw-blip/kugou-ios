@@ -1198,6 +1198,21 @@ final class Api {
         }
     }
 
+    /// 红心电台：/ai/free/radio/song → data.song_list（和私人 FM 同构）
+    func aiFreeRadio(_ cb: @escaping ([Song]) -> Void) {
+        get("/ai/free/radio/song") { o in
+            cb(self.songList(jobjs(oval(o, "data"), "song_list")) { self.mapFlat($0) })
+        }
+    }
+
+    /// AI 推荐：/ai/recommend?album_audio_id=xxx → data.song_list，按当前歌曲给相近的歌
+    func aiRecommend(albumAudioId: String, _ cb: @escaping ([Song]) -> Void) {
+        guard !albumAudioId.isEmpty else { cb([]); return }
+        get("/ai/recommend", ["album_audio_id": albumAudioId]) { o in
+            cb(self.songList(jobjs(oval(o, "data"), "song_list")) { self.mapFlat($0) })
+        }
+    }
+
     /// 刷歌：/brush 一页只给 2 张卡，翻页凑一批
     func brushCards(_ cb: @escaping ([BrushCard]) -> Void) {
         var out: [BrushCard] = []
