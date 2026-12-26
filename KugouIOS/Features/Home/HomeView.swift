@@ -14,6 +14,8 @@ struct HomeView: View {
     @State private var newsByArea: [String: [Song]] = [:]
     @State private var newsPage = 0
     @State private var banners: [BannerItem] = []
+    @State private var rankTiles: [Tile] = []
+    @State private var newAlbums: [Album] = []
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
@@ -43,6 +45,8 @@ struct HomeView: View {
                     }
                     quickRow
                     entryGrid
+                    if !rankTiles.isEmpty { rankSection }
+                    if !newAlbums.isEmpty { albumSection }
                     if !newsByArea.isEmpty { newsSection }
                     if !daily.isEmpty { dailySection }
                     playlistSection
@@ -381,6 +385,66 @@ struct HomeView: View {
         .padding(.horizontal, 16)
     }
 
+    // MARK: 排行榜 / 新碟
+
+    private var rankSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHead(title: "排行榜") { EmptyView() }
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(rankTiles.prefix(8))) { t in
+                        NavigationLink(destination: RankDetailView(rankid: t.id, cid: t.extra, title: t.name)) {
+                            VStack(alignment: .leading, spacing: 7) {
+                                KCover(url: t.cover, size: 112, radius: 14)
+                                Text(t.name)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(T.text)
+                                    .lineLimit(1)
+                                Text(t.sub)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(T.sub)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 112, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private var albumSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHead(title: "新碟上架") { EmptyView() }
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(newAlbums.prefix(10))) { a in
+                        NavigationLink(destination: AlbumView(album: a)) {
+                            VStack(alignment: .leading, spacing: 7) {
+                                KCover(url: a.cover, size: 112, radius: 14)
+                                Text(a.name)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(T.text)
+                                    .lineLimit(1)
+                                Text(a.singer)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(T.sub)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 112, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
     // MARK: 数据
 
     private func loadAll() {
@@ -388,6 +452,12 @@ struct HomeView: View {
             Api.shared.heroBanners { banners = $0 }
         }
         if tiles.isEmpty { loadPlaylists() }
+        if rankTiles.isEmpty {
+            Api.shared.ranks { rankTiles = $0 }
+        }
+        if newAlbums.isEmpty {
+            Api.shared.newAlbums { newAlbums = $0 }
+        }
         if daily.isEmpty {
             Api.shared.everyday { daily = $0 }
         }

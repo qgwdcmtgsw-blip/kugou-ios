@@ -411,6 +411,33 @@ final class Api {
         }
     }
 
+    /// 新碟上架：/top/album 的 华语 / 欧美 / 日韩 / 韩国 四组，按上架顺序去重
+    func newAlbums(_ cb: @escaping ([Album]) -> Void) {
+        get("/top/album") { o in
+            let d = oval(o, "data")
+            var out: [Album] = []
+            var seen = Set<String>()
+            for key in ["chn", "eur", "jpn", "kor"] {
+                for it in jobjs(d, key) {
+                    let id = sval(it, "albumid")
+                    if id.isEmpty || seen.contains(id) { continue }
+                    seen.insert(id)
+                    let date = sval(it, "publishtime")
+                    out.append(Album(
+                        id: id,
+                        name: sval(it, "albumname"),
+                        cover: coverURL(sval(it, "imgurl")),
+                        singer: sval(it, "singername"),
+                        date: String(date.prefix(10)),
+                        count: ival(it, "songcount"),
+                        intro: sval(it, "intro")
+                    ))
+                }
+            }
+            cb(out)
+        }
+    }
+
     func rankSongs(rankid: String, cid: String, page: Int = 1, _ cb: @escaping ([Song]) -> Void) {
         get("/rank/audio", ["rankid": rankid, "rank_cid": cid, "page": "\(page)", "pagesize": "100"]) { o in
             cb(self.songList(jobjs(oval(o, "data"), "songlist")) { self.mapRank($0) })
