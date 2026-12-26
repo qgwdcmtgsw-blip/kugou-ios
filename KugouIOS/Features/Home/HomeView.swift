@@ -16,6 +16,9 @@ struct HomeView: View {
     @State private var banners: [BannerItem] = []
     @State private var rankTiles: [Tile] = []
     @State private var newAlbums: [Album] = []
+    @State private var styleTitle = ""
+    @State private var styleSongs: [Song] = []
+    @State private var fmList: [FmChannel] = []
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
@@ -47,6 +50,8 @@ struct HomeView: View {
                     entryGrid
                     if !rankTiles.isEmpty { rankSection }
                     if !newAlbums.isEmpty { albumSection }
+                    if !styleSongs.isEmpty { styleSection }
+                    if !fmList.isEmpty { fmSection }
                     if !newsByArea.isEmpty { newsSection }
                     if !daily.isEmpty { dailySection }
                     playlistSection
@@ -447,6 +452,73 @@ struct HomeView: View {
 
     // MARK: 数据
 
+    private var styleSection: some View {
+        NavigationLink(destination: StyleView(title: styleTitle, songs: styleSongs)) {
+            HStack(spacing: 13) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(T.brandGradient)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .frame(width: 62, height: 62)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("风格推荐")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(T.accentDeep)
+                    Text(styleTitle.isEmpty ? "为你挑的风格" : styleTitle)
+                        .font(.system(size: 17, weight: .heavy))
+                        .foregroundColor(T.text)
+                        .lineLimit(1)
+                    Text("\(styleSongs.count) 首 · 按语种与心情挑的")
+                        .font(.system(size: 11))
+                        .foregroundColor(T.sub)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(T.sub)
+            }
+            .padding(14)
+            .background(T.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(T.line, lineWidth: 1))
+            .padding(.horizontal, 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var fmSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHead(title: "电台") { EmptyView() }
+                .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(fmList.prefix(12))) { ch in
+                        Button {
+                            player.play(ch.songs, at: 0, from: ch.name)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                KCover(url: ch.cover, size: 100, radius: 50)
+                                Text(ch.name)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(T.text)
+                                    .lineLimit(1)
+                                Text("\(ch.songs.count) 首")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(T.sub)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 100, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
     private func loadAll() {
         if banners.isEmpty {
             Api.shared.heroBanners { banners = $0 }
@@ -457,6 +529,15 @@ struct HomeView: View {
         }
         if newAlbums.isEmpty {
             Api.shared.newAlbums { newAlbums = $0 }
+        }
+        if styleSongs.isEmpty {
+            Api.shared.styleRecommend { title, list in
+                styleTitle = title
+                styleSongs = list
+            }
+        }
+        if fmList.isEmpty {
+            Api.shared.fmChannels { fmList = $0 }
         }
         if daily.isEmpty {
             Api.shared.everyday { daily = $0 }

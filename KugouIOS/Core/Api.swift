@@ -125,6 +125,14 @@ struct Album: Identifiable {
     var language: String = ""
 }
 
+/// 电台频道（/fm/class 里的 fmlist 每一项）
+struct FmChannel: Identifiable {
+    var id: String
+    var name: String
+    var cover: String
+    var songs: [Song]
+}
+
 struct Artist: Identifiable {
     var id: String
     var name: String
@@ -1113,6 +1121,40 @@ final class Api {
     func everyday(_ cb: @escaping ([Song]) -> Void) {
         get("/everyday/recommend") { o in
             cb(self.songList(jobjs(oval(o, "data"), "song_list")) { self.mapFlat($0) })
+        }
+    }
+
+    /// 风格推荐：/everyday/style/recommend → 风格名 + 30 首
+    func styleRecommend(_ cb: @escaping (String, [Song]) -> Void) {
+        get("/everyday/style/recommend") { o in
+            let d = oval(o, "data")
+            let songs = self.songList(jobjs(d, "song_list")) { self.mapFlat($0) }
+            cb(sval(d, "title"), songs)
+        }
+    }
+
+    /// 电台频道：/fm/class → 各分类下的频道（图 + 名称 + 频道歌曲）
+    func fmChannels(_ cb: @escaping ([FmChannel]) -> Void) {
+        get("/fm/class") { o in
+            var out: [FmChannel] = []
+            var seen = Set<String>()
+            for cls in jobjs(oval(o, "data"), "class_list") {
+                for fm in jobjs(cls, "fmlist") {
+                    let name = sval(fm, "fmname")
+                    let id = sval(fm, "fmid")
+                    if name.isEmpty || seen.contains(id) { continue }
+                    let songs = self.songList(jobjs(fm, "songlist")) { self.mapFlat($0) }
+                    if songs.isEmpty { continue }
+                    seen.insert(id)
+                    out.append(FmChannel(
+                        id: id,
+                        name: name,
+                        cover: coverURL(sval(fm, "imgurl", "banner")),
+                        songs: songs
+                    ))
+                }
+            }
+            cb(out)
         }
     }
 
