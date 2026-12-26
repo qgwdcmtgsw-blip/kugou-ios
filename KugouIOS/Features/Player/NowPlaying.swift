@@ -19,40 +19,65 @@ struct MiniBar: View {
 
     var body: some View {
         if let s = player.current {
-            HStack(spacing: 10) {
-                KCover(url: s.cover, size: 38, radius: 8)
-                VStack(alignment: .leading, spacing: 1) {
-                    // 歌名位：播放中显示实时歌词，暂停/没歌词显示歌名
-                    Text(nowLine ?? s.name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(T.text)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text(s.singer).font(.system(size: 11)).foregroundColor(T.dim).lineLimit(1)
+            VStack(spacing: 0) {
+                HStack(spacing: 11) {
+                    KCover(url: s.cover, size: 40, radius: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        // 歌名位：播放中显示实时歌词，暂停/没歌词显示歌名
+                        Text(nowLine ?? s.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(T.text)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text(s.singer).font(.system(size: 11)).foregroundColor(T.dim).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button { player.toggle() } label: {
+                        Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 14, weight: .heavy))
+                            .foregroundColor(T.bg)
+                            .frame(width: 34, height: 34)
+                            .background(T.text, in: Circle())
+                    }
+                    .buttonStyle(KPressStyle())
+                    Button { player.next() } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 14, weight: .bold)).foregroundColor(T.text)
+                            .frame(width: 30, height: 34)
+                    }
+                    .buttonStyle(KPressStyle())
                 }
-                Spacer(minLength: 4)
-                Button { player.toggle() } label: {
-                    Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 16, weight: .bold)).foregroundColor(T.text)
-                        .frame(width: 32, height: 32)
-                }
-                Button { player.next() } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.system(size: 14, weight: .bold)).foregroundColor(T.text)
-                        .frame(width: 30, height: 32)
-                }
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+                .padding(.bottom, 7)
+
+                progress
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(T.card.opacity(0.98), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(T.line, lineWidth: 0.6)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(T.line, lineWidth: 0.6)
             )
             .kShadow()
             .contentShape(Rectangle())
             .onTapGesture { player.showFull = true }
         }
+    }
+
+    /// 底部细进度线：不占地方，但一眼能看到播到哪儿
+    private var progress: some View {
+        GeometryReader { g in
+            let p = player.duration > 0
+                ? min(max(player.rawTime / Double(player.duration), 0), 1)
+                : 0
+            ZStack(alignment: .leading) {
+                Capsule().fill(T.line.opacity(0.85))
+                Capsule().fill(T.accent).frame(width: g.size.width * p)
+            }
+        }
+        .frame(height: 2.5)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 7)
     }
 }
 

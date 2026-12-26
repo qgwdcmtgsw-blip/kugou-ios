@@ -60,31 +60,61 @@ struct HomeView: View {
     // MARK: 顶部
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Text("乐库")
-                .font(.system(size: 26, weight: .heavy))
-                .foregroundColor(T.text)
-            Spacer(minLength: 0)
-            Button {
-                store.theme = (store.theme == "dark" ? "light" : "dark")
-            } label: {
-                Image(systemName: store.theme == "dark" ? "sun.max.fill" : "moon.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(T.dim)
-                    .frame(width: 38, height: 38)
-                    .background(T.fill, in: Circle())
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(greeting)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(T.sub)
+                    Text("乐库")
+                        .font(.system(size: 30, weight: .heavy))
+                        .foregroundColor(T.text)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    store.theme = (store.theme == "dark" ? "light" : "dark")
+                } label: {
+                    Image(systemName: store.theme == "dark" ? "sun.max.fill" : "moon.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(T.dim)
+                        .frame(width: 38, height: 38)
+                        .background(T.fill, in: Circle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+
+            // 搜索胶囊：比一个图标按钮更好按，也更像正经音乐 App
             Button { onTab(2) } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(T.dim)
-                    .frame(width: 38, height: 38)
-                    .background(T.fill, in: Circle())
+                HStack(spacing: 9) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("搜索歌曲、歌手、歌单")
+                        .font(.system(size: 14))
+                    Spacer(minLength: 0)
+                    Image(systemName: "waveform")
+                        .font(.system(size: 13, weight: .semibold))
+                        .opacity(0.7)
+                }
+                .foregroundColor(T.sub)
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .background(T.fill, in: Capsule())
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
+    }
+
+    /// 按时间给一句问候，首屏不至于只有干巴巴一个标题
+    private var greeting: String {
+        let h = Calendar.current.component(.hour, from: Date())
+        switch h {
+        case 5..<11: return "早上好"
+        case 11..<14: return "中午好"
+        case 14..<18: return "下午好"
+        case 18..<23: return "晚上好"
+        default: return "夜深了"
+        }
     }
 
     // MARK: 三个快捷
