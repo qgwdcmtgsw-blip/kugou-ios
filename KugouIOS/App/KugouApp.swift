@@ -92,5 +92,11 @@ struct RootView: View {
         .onAppear {
             if !store.loggedIn { showLogin = true }
         }
+        // 锁屏 / 灵动岛 / 小组件统一用 kugemusic://song/<hash> 唤回本 App，
+        // 回到前台后直接展开播放页
+        .onOpenURL { url in
+            guard url.scheme == "kugemusic" else { return }
+            if player.current != nil { player.showFull = true }
+        }
     }
 }

@@ -22,6 +22,7 @@
 		313F91B6B399E40588EA8916 /* Features/Browse/RankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 460EDB0C31708394B732FB11 /* Features/Browse/RankView.swift */; };
 		6BDA622866492450AE75EEC9 /* Features/Browse/StyleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C660CB509A1B9969DF7BB /* Features/Browse/StyleView.swift */; };
 		55AD69C4987AD00FCF1349BF /* Features/Dev/ApiConsoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C055161B4963F228204865 /* Features/Dev/ApiConsoleView.swift */; };
+		082D99CC281DB670D1FE1F3E /* Features/Home/BrushView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1155D98376038E3391B46B0 /* Features/Home/BrushView.swift */; };
 		65001D262668E88658FC0D81 /* Features/Home/HomeSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50D3EC2EB973D35CF508BA5B /* Features/Home/HomeSections.swift */; };
 		0A174502FBD8AA659F92DC67 /* Features/Home/HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18A547F44E536F8A458AA57 /* Features/Home/HomeView.swift */; };
 		5747DB6422E03215D4646B58 /* Features/Library/Downloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57C35D85262D8779FAD9B41E /* Features/Library/Downloads.swift */; };
@@ -54,6 +55,7 @@
 		460EDB0C31708394B732FB11 /* Features/Browse/RankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Browse/RankView.swift; sourceTree = "<group>"; };
 		D05C660CB509A1B9969DF7BB /* Features/Browse/StyleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Browse/StyleView.swift; sourceTree = "<group>"; };
 		32C055161B4963F228204865 /* Features/Dev/ApiConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Dev/ApiConsoleView.swift; sourceTree = "<group>"; };
+		D1155D98376038E3391B46B0 /* Features/Home/BrushView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Home/BrushView.swift; sourceTree = "<group>"; };
 		50D3EC2EB973D35CF508BA5B /* Features/Home/HomeSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Home/HomeSections.swift; sourceTree = "<group>"; };
 		F18A547F44E536F8A458AA57 /* Features/Home/HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Home/HomeView.swift; sourceTree = "<group>"; };
 		57C35D85262D8779FAD9B41E /* Features/Library/Downloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Library/Downloads.swift; sourceTree = "<group>"; };
@@ -107,6 +109,7 @@
 				460EDB0C31708394B732FB11 /* Features/Browse/RankView.swift */,
 				D05C660CB509A1B9969DF7BB /* Features/Browse/StyleView.swift */,
 				32C055161B4963F228204865 /* Features/Dev/ApiConsoleView.swift */,
+				D1155D98376038E3391B46B0 /* Features/Home/BrushView.swift */,
 				50D3EC2EB973D35CF508BA5B /* Features/Home/HomeSections.swift */,
 				F18A547F44E536F8A458AA57 /* Features/Home/HomeView.swift */,
 				57C35D85262D8779FAD9B41E /* Features/Library/Downloads.swift */,
@@ -224,6 +227,7 @@
 				313F91B6B399E40588EA8916 /* Features/Browse/RankView.swift in Sources */,
 				6BDA622866492450AE75EEC9 /* Features/Browse/StyleView.swift in Sources */,
 				55AD69C4987AD00FCF1349BF /* Features/Dev/ApiConsoleView.swift in Sources */,
+				082D99CC281DB670D1FE1F3E /* Features/Home/BrushView.swift in Sources */,
 				65001D262668E88658FC0D81 /* Features/Home/HomeSections.swift in Sources */,
 				0A174502FBD8AA659F92DC67 /* Features/Home/HomeView.swift in Sources */,
 				5747DB6422E03215D4646B58 /* Features/Library/Downloads.swift in Sources */,
@@ -337,14 +341,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 70;
+				CURRENT_PROJECT_VERSION = 71;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = KugouIOS/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7.0;
+				MARKETING_VERSION = 0.7.1;
 				PRODUCT_BUNDLE_IDENTIFIER = top.cunc.kugouios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -357,14 +361,14 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 70;
+				CURRENT_PROJECT_VERSION = 71;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = KugouIOS/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7.0;
+				MARKETING_VERSION = 0.7.1;
 				PRODUCT_BUNDLE_IDENTIFIER = top.cunc.kugouios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

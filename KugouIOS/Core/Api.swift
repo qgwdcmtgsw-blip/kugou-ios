@@ -131,6 +131,15 @@ struct Album: Identifiable {
     var language: String = ""
 }
 
+/// 刷歌卡片（/brush）：一条推荐 + 一首歌
+struct BrushCard: Identifiable {
+    var id: String
+    var text: String
+    var song: Song
+    var likes: String
+    var comments: String
+}
+
 /// 电台频道（/fm/class 里的 fmlist 每一项）
 struct FmChannel: Identifiable {
     var id: String
@@ -1178,6 +1187,54 @@ final class Api {
             mixSongId: sval(o, "album_audio_id", "audio_id"),
             albumId: sval(o, "album_id")
         )
+    }
+
+    /// 猜你喜欢：/recommend/songs（歌曲推荐，一次 30 首）
+    func recommendSongs(_ cb: @escaping (String, [Song]) -> Void) {
+        get("/recommend/songs", ["page": "1", "pagesize": "30"]) { o in
+            let d = oval(o, "data")
+            cb(sval(d, "sub_title"),
+               self.songList(jobjs(d, "song_list")) { self.mapFlat($0) })
+        }
+    }
+
+    /// 刷歌：/brush 一页只给 2 张卡，翻页凑一批
+    func brushCards(_ cb: @escaping ([BrushCard]) -> Void) {
+        var out: [BrushCard] = []
+        var seen = Set<String>()
+        func page(_ p: Int) {
+            get("/brush", ["page": "\(p)", "pagesize": "10"]) { o in
+                let d = oval(o, "data")
+                for it in jobjs(d, "list") {
+                    let s = oval(it, "song") ?? [:]
+                    let info = oval(oval(it, "song_extra"), "audio_info")
+                    let hash = sval(info, "hash_320", "hash", "hash_128")
+                    let name = sval(s, "songname")
+                    if hash.isEmpty || name.isEmpty || seen.contains(hash) { continue }
+                    seen.insert(hash)
+                    out.append(BrushCard(
+                        id: sval(it, "id", "song_extra"),
+                        text: sval(it, "text"),
+                        song: Song(
+                            hash: hash,
+                            name: name,
+                            singer: sval(s, "author_name"),
+                            album: "",
+                            duration: secOf(ival(info, "timelength")),
+                            cover: coverURL(sval(s, "album_cover")),
+                            albumAudioId: sval(s, "album_audio_id"),
+                            mixSongId: sval(s, "album_audio_id"),
+                            albumId: sval(s, "album_id")
+                        ),
+                        likes: numText(ival(it, "like_total")),
+                        comments: numText(ival(it, "comment_total"))
+                    ))
+                }
+                let hasNext = ival(d, "has_next") == 1
+                if out.count < 6, hasNext, p < 4 { page(p + 1) } else { cb(out) }
+            }
+        }
+        page(1)
     }
 
     /// 风格推荐：/everyday/style/recommend → 风格名 + 30 首

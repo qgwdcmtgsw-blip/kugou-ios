@@ -5,25 +5,25 @@ import NukeUI
 /// 设计令牌：跟安卓端、网页端同一套（青绿 accent / 卡片化 / 大圆角）
 enum T {
     // MARK: 主色
-    static let accent = Color(hex: 0x23D3B0)
-    static let accentDeep = Color(hex: 0x0FA98C)
+    static let accent = Color(hex: 0x4F7DFB)
+    static let accentDeep = Color(hex: 0x2F5BE8)
     /// 主色淡底（chip / 高亮块用）
-    static let accentSoft = dyn(0xDFF8F1, 0x0E2B26)
+    static let accentSoft = dyn(0xE8EEFF, 0x111A2E)
     /// 辅助色：靛紫，只用于渐变与强调描边
-    static let violet = Color(hex: 0x6E7BFF)
+    static let violet = Color(hex: 0x9B6BFF)
 
     // MARK: 底色与层次
     /// 页面底色：亮色偏冷白，暗色压深一档，让卡片能"浮"起来
-    static let bg = dyn(0xF4F6FA, 0x07090D)
-    static let card = dyn(0xFFFFFF, 0x12161D)
-    static let cardSoft = dyn(0xFAFBFD, 0x0D1117)
-    static let text = dyn(0x0B0F16, 0xF4F7FA)
-    static let dim = dyn(0x55607A, 0x99A3B5)
-    static let sub = dyn(0x8892A6, 0x74808F)
-    static let line = dyn(0xE6EAF2, 0x1E2430)
-    static let fill = dyn(0xEDF0F6, 0x1A2029)
+    static let bg = dyn(0xF5F7FC, 0x080A10)
+    static let card = dyn(0xFFFFFF, 0x11151E)
+    static let cardSoft = dyn(0xFAFBFE, 0x0C1017)
+    static let text = dyn(0x0A0E17, 0xF3F6FB)
+    static let dim = dyn(0x5A6478, 0x9BA5B8)
+    static let sub = dyn(0x8C95A8, 0x717C90)
+    static let line = dyn(0xE5E9F2, 0x1D2432)
+    static let fill = dyn(0xEBEFF7, 0x19202B)
     /// 占位渐变的深端
-    static let fillDeep = dyn(0xE2E7EF, 0x232A35)
+    static let fillDeep = dyn(0xE0E5F0, 0x232B39)
 
     /// 品牌渐变（主色 → 靛紫），只用在少数强调位
     static var brandGradient: LinearGradient {

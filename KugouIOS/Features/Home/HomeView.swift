@@ -21,6 +21,9 @@ struct HomeView: View {
     @State private var fmList: [FmChannel] = []
     @State private var chan = 0
     @State private var hotWord = ""
+    @State private var recTitle = ""
+    @State private var recSongs: [Song] = []
+    @State private var showBrush = false
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
@@ -45,11 +48,13 @@ struct HomeView: View {
                         if !daily.isEmpty { dailySection }
                         playlistSection
                     } else if chan == 1 {
+                        brushTeaser
+                    } else if chan == 2 {
                         if !daily.isEmpty { forYouSection }
                         if !daily.isEmpty { dailySection }
-                    } else if chan == 2 {
-                        if !rankTiles.isEmpty { rankSection }
                     } else if chan == 3 {
+                        if !rankTiles.isEmpty { rankSection }
+                    } else if chan == 4 {
                         if !fmList.isEmpty { fmSection }
                         if !styleSongs.isEmpty { styleSection }
                     } else {
@@ -65,6 +70,7 @@ struct HomeView: View {
             .onAppear { loadAll() }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .fullScreenCover(isPresented: $showBrush) { BrushView() }
     }
 
     // MARK: 顶部
@@ -393,7 +399,7 @@ struct HomeView: View {
 
     // MARK: 顶部频道 + 搜索胶囊（对齐酷狗首页：频道横排 + 带热搜词的搜索条）
 
-    private let channels = ["推荐", "每日", "排行", "电台", "新碟"]
+    private let channels = ["推荐", "刷歌", "每日", "排行", "电台", "新碟"]
 
     private var topBar: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -451,10 +457,12 @@ struct HomeView: View {
     private var bentoRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                NavigationLink(destination: DailyView()) {
+                NavigationLink(destination: StyleView(title: recTitle.isEmpty ? "猜你喜欢" : recTitle,
+                                                      songs: recSongs)) {
                     bentoBig(title: "猜你喜欢",
-                             sub: daily.first.map { "\($0.name) · \($0.singer)" } ?? "按口味推荐",
-                             cover: daily.first?.cover ?? "",
+                             sub: recSongs.first.map { "\($0.name) · \($0.singer)" }
+                                  ?? (recTitle.isEmpty ? "按口味推荐" : recTitle),
+                             cover: recSongs.first?.cover ?? "",
                              tint: T.accentDeep, icon: "hand.thumbsup.fill")
                 }
                 .buttonStyle(.plain)
@@ -542,6 +550,40 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    private var brushTeaser: some View {
+        Button { showBrush = true } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("刷歌")
+                        .font(.system(size: 22, weight: .heavy))
+                        .foregroundColor(.white)
+                    Spacer(minLength: 0)
+                }
+                Text("一屏一首，上滑换歌。按你的口味随机挑，喜欢的直接收藏。")
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.88))
+                    .lineSpacing(3)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: 7) {
+                    Image(systemName: "play.fill").font(.system(size: 12, weight: .bold))
+                    Text("开始刷歌").font(.system(size: 14, weight: .bold))
+                }
+                .foregroundColor(T.accentDeep)
+                .padding(.horizontal, 18)
+                .frame(height: 40)
+                .background(Color.white, in: Capsule())
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(T.brandGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.horizontal, 16)
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: 排行榜 / 新碟
@@ -705,6 +747,12 @@ struct HomeView: View {
             Api.shared.styleRecommend { title, list in
                 styleTitle = title
                 styleSongs = list
+            }
+        }
+        if recSongs.isEmpty {
+            Api.shared.recommendSongs { title, list in
+                recTitle = title
+                recSongs = list
             }
         }
         if fmList.isEmpty {
