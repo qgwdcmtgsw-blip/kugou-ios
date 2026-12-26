@@ -91,6 +91,7 @@ struct RankDetailView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
+                hero
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
                     SongRow(
                         song: s,
@@ -135,5 +136,52 @@ struct RankDetailView: View {
                 songs = list
             }
         }
+    }
+
+    private var hero: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(T.brandGradient)
+                    Image(systemName: "chart.bar.fill")
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .frame(width: 74, height: 74)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 20, weight: .heavy))
+                        .foregroundColor(T.text)
+                        .lineLimit(2)
+                    Text(songs.isEmpty ? "实时榜单" : "\(songs.count) 首 · 实时更新")
+                        .font(.system(size: 12))
+                        .foregroundColor(T.dim)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(T.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(T.line, lineWidth: 1))
+            Button {
+                guard !songs.isEmpty else { return }
+                player.play(songs, at: 0, from: title)
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
+                    Text("播放全部").font(.system(size: 14, weight: .bold))
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(T.brandGradient, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(songs.isEmpty)
+            .opacity(songs.isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 14)
     }
 }

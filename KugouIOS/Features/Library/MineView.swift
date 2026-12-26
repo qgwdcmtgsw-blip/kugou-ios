@@ -371,7 +371,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("接口地址").font(.system(size: 12)).foregroundColor(T.dim)
+                    sectionLabel("接口地址")
                     TextField("https://kgg.cunc.top", text: $base)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -385,8 +385,8 @@ struct SettingsView: View {
                         Text("保存").font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(T.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .frame(height: 40)
+                            .background(T.brandGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -394,7 +394,7 @@ struct SettingsView: View {
                 .kCard(14)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("外观").font(.system(size: 12)).foregroundColor(T.dim)
+                    sectionLabel("外观")
                     KSegmented(labels: ["跟随系统", "浅色", "深色"],
                                tags: ["auto", "light", "dark"],
                                selection: $theme)
@@ -404,7 +404,7 @@ struct SettingsView: View {
                 .kCard(14)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("音质").font(.system(size: 12)).foregroundColor(T.dim)
+                    sectionLabel("音质")
                     KSegmented(labels: ["自动", "128K", "320K", "无损"],
                                tags: ["auto", "128", "320", "flac"],
                                selection: $quality)
@@ -451,6 +451,13 @@ struct SettingsView: View {
             theme = store.theme
         }
     }
+
+    private func sectionLabel(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 2).fill(T.accent).frame(width: 3, height: 11)
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(T.dim)
+        }
+    }
 }
 
 struct AboutView: View {
@@ -460,7 +467,8 @@ struct AboutView: View {
                 Text("青岑音乐").font(.system(size: 20, weight: .bold)).foregroundColor(T.text)
                 Text("自用的第三方音乐客户端，接口走自建 KuGouMusicApi。登录态、收藏只存本机。")
                     .font(.system(size: 12)).foregroundColor(T.dim)
-                Text("版本 0.4.52").font(.system(size: 12)).foregroundColor(T.sub)
+                Text("版本 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"))")
+                    .font(.system(size: 12)).foregroundColor(T.sub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

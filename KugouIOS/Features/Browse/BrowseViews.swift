@@ -273,24 +273,49 @@ struct AlbumView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                KCover(url: info.cover, size: 112, radius: 12)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(info.name)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(T.text)
-                        .lineLimit(3)
-                    Text(info.singer)
-                        .font(.system(size: 12)).foregroundColor(T.dim).lineLimit(1)
-                    if !info.date.isEmpty {
-                        Text(info.date).font(.system(size: 11)).foregroundColor(T.sub)
+        VStack(spacing: 14) {
+            ZStack {
+                LinearGradient(colors: [T.accentSoft, T.accentSoft.opacity(0)],
+                               startPoint: .top, endPoint: .bottom)
+                VStack(spacing: 14) {
+                    KCover(url: info.cover, size: 190, radius: 18)
+                        .kShadow()
+                    VStack(spacing: 6) {
+                        Text(info.name)
+                            .font(.system(size: 20, weight: .heavy))
+                            .foregroundColor(T.text)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                        Text(info.singer)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(T.accentDeep)
+                            .lineLimit(1)
+                        HStack(spacing: 8) {
+                            if !info.date.isEmpty { tagChip(info.date) }
+                            if !songs.isEmpty { tagChip("\(songs.count) 首") }
+                        }
+                        .padding(.top, 2)
                     }
-                    if songs.count > 0 {
-                        Text("\(songs.count) 首").font(.system(size: 11)).foregroundColor(T.sub)
+                    .padding(.horizontal, 24)
+                    Button {
+                        guard !songs.isEmpty else { return }
+                        player.play(songs, at: 0, from: info.name)
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
+                            Text("播放全部").font(.system(size: 14, weight: .bold))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 30)
+                        .frame(height: 44)
+                        .background(T.brandGradient, in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(songs.isEmpty)
+                    .opacity(songs.isEmpty ? 0.45 : 1)
                 }
-                Spacer(minLength: 0)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
             }
             if !info.intro.isEmpty {
                 Text(info.intro)
@@ -299,10 +324,21 @@ struct AlbumView: View {
                     .lineSpacing(4)
                     .lineLimit(6)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(T.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(T.line, lineWidth: 1))
+                    .padding(.horizontal, 16)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
+    }
+
+    private func tagChip(_ s: String) -> some View {
+        Text(s)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundColor(T.dim)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(T.fill, in: Capsule())
     }
 
     private func load() {
