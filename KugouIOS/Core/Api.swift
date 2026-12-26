@@ -116,6 +116,8 @@ struct CommentItem: Identifiable {
     var tid: String = ""
     var code: String = ""
     var replies: Int = 0
+    /// 楼层评论需要的东西：整串评论的 childrenid
+    var thread: String = ""
 }
 
 struct Album: Identifiable {
@@ -898,23 +900,22 @@ final class Api {
                 likes: likes > 0 ? numText(likes) : "",
                 tid: sval(it, "id", "tid"),
                 code: sval(it, "code"),
-                replies: max(replies, 0)
+                replies: max(replies, 0),
+                thread: sval(o, "childrenid")
             )
         }
         return (count, list)
     }
 
     /// 楼层评论（某条评论下的回复）：/comment/floor
-    func floorComments(specialId: String, code: String, mixsongid: String = "",
-                       playlist: Bool = false, page: Int = 1, size: Int = 20,
-                       _ cb: @escaping ([CommentItem]) -> Void) {
-        guard !specialId.isEmpty else { cb([]); return }
-        var p = ["special_id": specialId, "page": "\(page)", "pagesize": "\(size)"]
-        if !code.isEmpty { p["code"] = code }
-        if !mixsongid.isEmpty { p["mixsongid"] = mixsongid }
-        if playlist { p["resource_type"] = "playlist" }
-        get("/comment/floor", p) { o in
-            cb(self.parseComments(o).1)
+    /// special_id 传整串评论的 childrenid，tid 传这条评论自己的 id
+    func floorComments(thread: String, tid: String, page: Int = 1, size: Int = 20,
+                       _ cb: @escaping ([CommentItem], Bool) -> Void) {
+        guard !thread.isEmpty, !tid.isEmpty else { cb([], false); return }
+        get("/comment/floor", ["special_id": thread, "tid": tid,
+                               "page": "\(page)", "pagesize": "\(size)"]) { o in
+            let ok = ival(o, "status") == 1
+            cb(self.parseComments(o).1, ok)
         }
     }
 

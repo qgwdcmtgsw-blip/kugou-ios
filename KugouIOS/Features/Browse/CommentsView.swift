@@ -29,6 +29,7 @@ struct CommentsView: View {
     @State private var loaded = false
     /// 楼层评论缓存：评论 id -> 回复列表
     @State private var replies: [String: [CommentItem]] = [:]
+    @State private var repliesFailed: Set<String> = []
     @State private var openTid = ""
     @State private var loadingTid = ""
 
@@ -162,16 +163,6 @@ struct CommentsView: View {
 
     // MARK: 楼层评论
 
-    private var musicId: String {
-        if case .music(let id) = target { return id }
-        return ""
-    }
-
-    private var isPlaylist: Bool {
-        if case .playlist(_) = target { return true }
-        return false
-    }
-
     private func toggleFloor(_ c: CommentItem) {
         if openTid == c.tid {
             openTid = ""
@@ -180,8 +171,9 @@ struct CommentsView: View {
         openTid = c.tid
         if replies[c.tid] != nil { return }
         loadingTid = c.tid
-        Api.shared.floorComments(specialId: c.tid, code: c.code, mixsongid: musicId, playlist: isPlaylist) { list in
+        Api.shared.floorComments(thread: c.thread, tid: c.tid) { list, ok in
             replies[c.tid] = list
+            if !ok { repliesFailed.insert(c.tid) }
             loadingTid = ""
         }
     }
@@ -191,6 +183,10 @@ struct CommentsView: View {
         VStack(alignment: .leading, spacing: 8) {
             if loadingTid == c.tid, (replies[c.tid] ?? []).isEmpty {
                 Text("加载回复…")
+                    .font(.system(size: 11))
+                    .foregroundColor(sub)
+            } else if repliesFailed.contains(c.tid) {
+                Text("回复暂时读不到，下拉刷新再试")
                     .font(.system(size: 11))
                     .foregroundColor(sub)
             } else if let list = replies[c.tid], list.isEmpty {
