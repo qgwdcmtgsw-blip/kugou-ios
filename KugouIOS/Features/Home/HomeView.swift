@@ -19,6 +19,8 @@ struct HomeView: View {
     @State private var styleTitle = ""
     @State private var styleSongs: [Song] = []
     @State private var fmList: [FmChannel] = []
+    @State private var chan = 0
+    @State private var hotWord = ""
     @State private var page = 1
     @State private var loading = false
     @State private var end = false
@@ -31,30 +33,29 @@ struct HomeView: View {
         NavigationView {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    header
-                    if !banners.isEmpty {
-                        HeroCarousel(items: banners)
-                            .padding(.horizontal, 16)
+                    topBar
+                    if chan == 0 {
+                        bentoRow
+                        if !daily.isEmpty { forYouSection }
+                        if !rankTiles.isEmpty { rankSection }
+                        if !newAlbums.isEmpty { albumSection }
+                        if !styleSongs.isEmpty { styleSection }
+                        if !fmList.isEmpty { fmSection }
+                        if !newsByArea.isEmpty { newsSection }
+                        if !daily.isEmpty { dailySection }
+                        playlistSection
+                    } else if chan == 1 {
+                        if !daily.isEmpty { forYouSection }
+                        if !daily.isEmpty { dailySection }
+                    } else if chan == 2 {
+                        if !rankTiles.isEmpty { rankSection }
+                    } else if chan == 3 {
+                        if !fmList.isEmpty { fmSection }
+                        if !styleSongs.isEmpty { styleSection }
                     } else {
-                        // 还没拉到横幅时先占住高度，避免首屏跳一下
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(T.fill)
-                            .frame(height: 152)
-                            .overlay(
-                                ProgressView()
-                                    .tint(T.sub)
-                            )
-                            .padding(.horizontal, 16)
+                        if !newAlbums.isEmpty { albumSection }
+                        if !newsByArea.isEmpty { newsSection }
                     }
-                    quickRow
-                    entryGrid
-                    if !rankTiles.isEmpty { rankSection }
-                    if !newAlbums.isEmpty { albumSection }
-                    if !styleSongs.isEmpty { styleSection }
-                    if !fmList.isEmpty { fmSection }
-                    if !newsByArea.isEmpty { newsSection }
-                    if !daily.isEmpty { dailySection }
-                    playlistSection
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 156)
@@ -390,6 +391,159 @@ struct HomeView: View {
         .padding(.horizontal, 16)
     }
 
+    // MARK: 顶部频道 + 搜索胶囊（对齐酷狗首页：频道横排 + 带热搜词的搜索条）
+
+    private let channels = ["推荐", "每日", "排行", "电台", "新碟"]
+
+    private var topBar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 22) {
+                    ForEach(Array(channels.enumerated()), id: \.offset) { i, name in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) { chan = i }
+                        } label: {
+                            VStack(spacing: 5) {
+                                Text(name)
+                                    .font(.system(size: chan == i ? 19 : 16, weight: chan == i ? .heavy : .medium))
+                                    .foregroundColor(chan == i ? T.text : T.dim)
+                                Capsule()
+                                    .fill(chan == i ? T.accent : Color.clear)
+                                    .frame(width: 18, height: 3)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+            }
+            searchPill
+        }
+    }
+
+    private var searchPill: some View {
+        Button { onTab(2) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(T.accent)
+                Text(hotWord.isEmpty ? "搜索歌曲、歌手、歌单" : hotWord)
+                    .font(.system(size: 13.5))
+                    .foregroundColor(T.dim)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(T.sub)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+            .background(T.fill, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .padding(.horizontal, 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 混合卡片区 + 大列表
+
+    private var bentoRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                NavigationLink(destination: DailyView()) {
+                    bentoBig(title: "猜你喜欢",
+                             sub: daily.first.map { "\($0.name) · \($0.singer)" } ?? "按口味推荐",
+                             cover: daily.first?.cover ?? "",
+                             tint: T.accentDeep, icon: "hand.thumbsup.fill")
+                }
+                .buttonStyle(.plain)
+                NavigationLink(destination: DailyView()) {
+                    bentoBig(title: "每日推荐",
+                             sub: daily.isEmpty ? "每天更新" : "\(daily.count) 首",
+                             cover: daily.dropFirst().first?.cover ?? "",
+                             tint: T.violet, icon: "calendar")
+                }
+                .buttonStyle(.plain)
+                VStack(spacing: 10) {
+                    NavigationLink(destination: RankView()) {
+                        bentoSmall(title: "排行榜", icon: "trophy.fill", tint: Color(hex: 0xF59E0B))
+                    }
+                    .buttonStyle(.plain)
+                    NavigationLink(destination: AllPlaylistsView()) {
+                        bentoSmall(title: "歌单广场", icon: "square.grid.2x2.fill", tint: T.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func bentoBig(title: String, sub: String, cover: String, tint: Color, icon: String) -> some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.55)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            KCover(url: cover, size: 98, radius: 16)
+                .rotationEffect(.degrees(9))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .offset(x: 10, y: 16)
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white.opacity(0.9))
+                Spacer(minLength: 0)
+                Text(title)
+                    .font(.system(size: 17, weight: .heavy))
+                    .foregroundColor(.white)
+                Text(sub)
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.86))
+                    .lineLimit(1)
+            }
+            .padding(12)
+        }
+        .frame(width: 178, height: 134)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func bentoSmall(title: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(tint)
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(T.text)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .frame(width: 132, height: 62)
+        .background(T.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(T.line, lineWidth: 1))
+    }
+
+    private var forYouSection: some View {
+        let picks = Array(daily.prefix(5))
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHead(title: "那些陪你很久的歌") {
+                NavigationLink(destination: DailyView()) {
+                    HStack(spacing: 2) {
+                        Text("更多").font(.system(size: 12)).foregroundColor(T.dim)
+                        Image(systemName: "chevron.right").font(.system(size: 10)).foregroundColor(T.sub)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+            VStack(spacing: 0) {
+                ForEach(Array(picks.enumerated()), id: \.element.id) { i, s in
+                    SongRow(song: s, index: i, songs: picks, source: "每日推荐", large: true)
+                }
+            }
+        }
+    }
+
     // MARK: 排行榜 / 新碟
 
     private var rankSection: some View {
@@ -536,6 +690,9 @@ struct HomeView: View {
     private func loadAll() {
         if banners.isEmpty {
             Api.shared.heroBanners { banners = $0 }
+        }
+        if hotWord.isEmpty {
+            Api.shared.hotWords { w in hotWord = w.first ?? "" }
         }
         if tiles.isEmpty { loadPlaylists() }
         if rankTiles.isEmpty {

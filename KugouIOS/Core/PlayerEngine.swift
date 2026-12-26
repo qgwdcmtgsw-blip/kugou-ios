@@ -198,6 +198,27 @@ final class Player: ObservableObject {
         ) { [weak self] _ in
             self?.next(auto: true)
         }
+        // 电话/其它 App 打断后恢复；同时让系统把远程控制事件交给本 App
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] n in
+            guard let self = self,
+                  let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if type == .began {
+                self.playing = false
+            } else {
+                let opt = (n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt)
+                    .flatMap { AVAudioSession.InterruptionOptions(rawValue: $0) }
+                try? AVAudioSession.sharedInstance().setActive(true)
+                if opt?.contains(.shouldResume) == true, self.current != nil {
+                    self.av.play()
+                    self.playing = true
+                }
+                self.updateNowPlaying()
+            }
+        }
+        DispatchQueue.main.async { UIApplication.shared.beginReceivingRemoteControlEvents() }
         setupRemote()
     }
 
@@ -552,10 +573,22 @@ final class Player: ObservableObject {
             // 锁屏 / 控制中心同样把「标题位」让给歌词，播完一句就换一句
             MPMediaItemPropertyTitle: show ? line : s.name,
             MPMediaItemPropertyArtist: show ? "\(s.name) · \(s.singer)" : s.singer,
+            MPMediaItemPropertyAlbumTitle: s.album.isEmpty ? "青岑音乐" : s.album,
             MPMediaItemPropertyPlaybackDuration: Double(duration),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(currentTime),
             MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyIsLiveStream: false,
+            // 系统靠这几个字段确认「正在播放的是哪个 App 的哪条内容」，
+            // 缺了它，点锁屏 / 灵动岛卡片时可能唤不起本 App
+            MPNowPlayingInfoPropertyExternalContentIdentifier: "kuge:\(s.hash)",
         ]
+        if let asset = URL(string: "kugemusic://song/\(s.hash)") {
+            info[MPNowPlayingInfoPropertyAssetURL] = asset
+        }
+        if #available(iOS 13.0, *) {
+            MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
+        }
         if let img = artCache[s.hash] {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
