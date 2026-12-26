@@ -229,7 +229,8 @@ struct RadioView: View {
 
                 Button { player.toggle() } label: {
                     ZStack {
-                        Circle().fill(T.accent).frame(width: 66, height: 66)
+                        Circle().fill(T.brandGradient).frame(width: 66, height: 66)
+                            .shadow(color: T.accent.opacity(0.35), radius: 14, x: 0, y: 6)
                         Image(systemName: player.playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 25, weight: .bold))
                             .foregroundColor(.white)
@@ -261,7 +262,13 @@ struct RadioView: View {
             Spacer(minLength: 16)
         }
         .frame(maxWidth: .infinity)
-        .background(T.bg.ignoresSafeArea())
+        .background(
+            ZStack {
+                T.bg
+                RadialGradient(colors: [T.accent.opacity(0.18), Color.clear],
+                               center: .top, startRadius: 8, endRadius: 340)
+            }.ignoresSafeArea()
+        )
         .navigationTitle("私人电台")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

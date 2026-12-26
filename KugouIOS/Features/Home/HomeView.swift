@@ -521,6 +521,7 @@ struct DailyView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
+                hero
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
                     SongRow(
                         song: s,
@@ -566,5 +567,54 @@ struct DailyView: View {
                 }
             }
         }
+    }
+
+    private var dayLine: String {
+        let f = DateFormatter()
+        f.dateFormat = "M 月 d 日"
+        let d = f.string(from: Date())
+        return songs.isEmpty ? d : "\(d) · \(songs.count) 首 · 按你的口味"
+    }
+
+    private var hero: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("每日推荐")
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundColor(T.text)
+                Text(dayLine)
+                    .font(.system(size: 12))
+                    .foregroundColor(T.dim)
+            }
+            Spacer(minLength: 0)
+            Button {
+                guard !songs.isEmpty else { return }
+                player.play(songs, at: 0, from: "每日推荐")
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "play.fill").font(.system(size: 12, weight: .bold))
+                    Text("播放全部").font(.system(size: 13, weight: .bold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .background(T.brandGradient, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(songs.isEmpty)
+            .opacity(songs.isEmpty ? 0.45 : 1)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(T.accentSoft)
+                LinearGradient(colors: [T.accent.opacity(0.16), Color.clear],
+                               startPoint: .topTrailing, endPoint: .bottomLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+        )
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
     }
 }
