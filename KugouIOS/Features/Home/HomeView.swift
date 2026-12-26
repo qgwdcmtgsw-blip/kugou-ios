@@ -496,7 +496,7 @@ struct HomeView: View {
                 HStack(spacing: 12) {
                     ForEach(Array(fmList.prefix(12))) { ch in
                         Button {
-                            player.play(ch.songs, at: 0, from: ch.name)
+                            playFm(ch)
                         } label: {
                             VStack(alignment: .leading, spacing: 7) {
                                 KCover(url: ch.cover, size: 100, radius: 50)
@@ -515,6 +515,20 @@ struct HomeView: View {
                     }
                 }
                 .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    /// 电台频道开播：先按 fmid 拉一批 20 首，放到尾再续一批
+    private func playFm(_ ch: FmChannel) {
+        var offset = 0
+        Api.shared.fmSongs(fmid: ch.id, offset: 0, size: 20) { list in
+            let songs = list.isEmpty ? ch.songs : list
+            guard !songs.isEmpty else { return }
+            player.play(songs, at: 0, from: ch.name)
+            player.refill = { done in
+                offset += 20
+                Api.shared.fmSongs(fmid: ch.id, offset: offset, size: 20, done)
             }
         }
     }

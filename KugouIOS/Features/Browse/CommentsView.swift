@@ -27,6 +27,10 @@ struct CommentsView: View {
     @State private var loading = false
     @State private var end = false
     @State private var loaded = false
+    /// 楼层评论缓存：评论 id -> 回复列表
+    @State private var replies: [String: [CommentItem]] = [:]
+    @State private var openTid = ""
+    @State private var loadingTid = ""
 
     // MARK: 配色（不给 light 就沿用全局动态色）
 
@@ -66,7 +70,10 @@ struct CommentsView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(items) { c in
-                            row(c)
+                            VStack(spacing: 6) {
+                                row(c)
+                                if !c.tid.isEmpty, openTid == c.tid { repliesBlock(c) }
+                            }
                         }
                         if !end {
                             Button {
@@ -147,8 +154,82 @@ struct CommentsView: View {
         }
         .padding(12)
         .background(fill.opacity(0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture { if c.replies > 0 { toggleFloor(c) } }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
+    }
+
+    // MARK: 楼层评论
+
+    private var musicId: String {
+        if case .music(let id) = target { return id }
+        return ""
+    }
+
+    private var isPlaylist: Bool {
+        if case .playlist(_) = target { return true }
+        return false
+    }
+
+    private func toggleFloor(_ c: CommentItem) {
+        if openTid == c.tid {
+            openTid = ""
+            return
+        }
+        openTid = c.tid
+        if replies[c.tid] != nil { return }
+        loadingTid = c.tid
+        Api.shared.floorComments(specialId: c.tid, code: c.code, mixsongid: musicId, playlist: isPlaylist) { list in
+            replies[c.tid] = list
+            loadingTid = ""
+        }
+    }
+
+    @ViewBuilder
+    private func repliesBlock(_ c: CommentItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if loadingTid == c.tid, (replies[c.tid] ?? []).isEmpty {
+                Text("加载回复…")
+                    .font(.system(size: 11))
+                    .foregroundColor(sub)
+            } else if let list = replies[c.tid], list.isEmpty {
+                Text("这条评论还没有回复")
+                    .font(.system(size: 11))
+                    .foregroundColor(sub)
+            } else if let list = replies[c.tid] {
+                ForEach(list) { r in replyRow(r) }
+            }
+        }
+        .padding(.leading, 34)
+        .padding(.trailing, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill.opacity(0.22), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 14)
+    }
+
+    private func replyRow(_ r: CommentItem) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            KCover(url: r.avatar, size: 26, radius: 13)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(r.user.isEmpty ? "酷狗用户" : r.user)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(dim)
+                        .lineLimit(1)
+                    if !r.time.isEmpty {
+                        Text(r.time).font(.system(size: 9)).foregroundColor(sub).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text(r.content)
+                    .font(.system(size: 13))
+                    .foregroundColor(txt)
+                    .lineSpacing(1.5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func load() {

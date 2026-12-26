@@ -283,7 +283,11 @@ struct RadioView: View {
                 note = "接口没返回歌，可能登录态失效"
                 return
             }
-            player.play(list, at: 0, from: "本地音乐")
+            player.play(list, at: 0, from: "私人电台")
+            // 私人 FM 一次只给 5 首，放到尾就再拉一批，避免来回重复这五首
+            player.refill = { done in
+                Api.shared.personalFm { more in done(more) }
+            }
         }
     }
 }

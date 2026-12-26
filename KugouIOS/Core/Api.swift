@@ -112,6 +112,10 @@ struct CommentItem: Identifiable {
     var content: String
     var time: String
     var likes: String
+    /// 楼层评论用：评论 id / 资源 code / 回复数
+    var tid: String = ""
+    var code: String = ""
+    var replies: Int = 0
 }
 
 struct Album: Identifiable {
@@ -871,6 +875,7 @@ final class Api {
         let data = oval(o, "data")
         var raw = jobjs(o, "list")
         if raw.isEmpty { raw = jobjs(data, "list") }
+        if raw.isEmpty { raw = jobjs(o, "data") }
         var count = ival(o, "count")
         if count == 0 { count = ival(data, "count") }
         let list = raw.map { it -> CommentItem in
@@ -890,10 +895,27 @@ final class Api {
                 avatar: coverURL(sval(it, "user_pic", "cover"), size: "120"),
                 content: sval(it, "content"),
                 time: when_,
-                likes: likes > 0 ? numText(likes) : ""
+                likes: likes > 0 ? numText(likes) : "",
+                tid: sval(it, "id", "tid"),
+                code: sval(it, "code"),
+                replies: max(replies, 0)
             )
         }
         return (count, list)
+    }
+
+    /// 楼层评论（某条评论下的回复）：/comment/floor
+    func floorComments(specialId: String, code: String, mixsongid: String = "",
+                       playlist: Bool = false, page: Int = 1, size: Int = 20,
+                       _ cb: @escaping ([CommentItem]) -> Void) {
+        guard !specialId.isEmpty else { cb([]); return }
+        var p = ["special_id": specialId, "page": "\(page)", "pagesize": "\(size)"]
+        if !code.isEmpty { p["code"] = code }
+        if !mixsongid.isEmpty { p["mixsongid"] = mixsongid }
+        if playlist { p["resource_type"] = "playlist" }
+        get("/comment/floor", p) { o in
+            cb(self.parseComments(o).1)
+        }
     }
 
     /// 歌单评论：只认 global_collection_id
@@ -1122,6 +1144,39 @@ final class Api {
         get("/everyday/recommend") { o in
             cb(self.songList(jobjs(oval(o, "data"), "song_list")) { self.mapFlat($0) })
         }
+    }
+
+    /// 电台频道歌曲：/fm/songs?fmid=xx&offset=xx，一次 20 首
+    func fmSongs(fmid: String, offset: Int = 0, size: Int = 20, _ cb: @escaping ([Song]) -> Void) {
+        guard !fmid.isEmpty else { cb([]); return }
+        get("/fm/songs", ["fmid": fmid, "offset": "\(offset)", "size": "\(size)"]) { o in
+            var raw: [JO] = []
+            for g in jobjs(o, "data") { raw.append(contentsOf: jobjs(g, "songs")) }
+            if raw.isEmpty { raw = jobjs(o, "songs") }
+            cb(self.songList(raw) { self.mapFm($0) })
+        }
+    }
+
+    /// 电台返回的是「歌手 - 歌名」整串，拆成歌手和歌名
+    private func mapFm(_ o: JO) -> Song {
+        let full = sval(o, "name", "filename")
+        var singer = sval(o, "singername", "author_name")
+        var name = full
+        if let r = full.range(of: " - ") {
+            if singer.isEmpty { singer = String(full[full.startIndex..<r.lowerBound]) }
+            name = String(full[r.upperBound...])
+        }
+        return Song(
+            hash: sval(o, "hash", "320hash", "hashflac"),
+            name: name,
+            singer: singer,
+            album: sval(o, "album_name"),
+            duration: secOf(ival(o, "time", "320time")),
+            cover: coverURL(sval(o, "cover", "union_cover")),
+            albumAudioId: sval(o, "album_audio_id", "audio_id"),
+            mixSongId: sval(o, "album_audio_id", "audio_id"),
+            albumId: sval(o, "album_id")
+        )
     }
 
     /// 风格推荐：/everyday/style/recommend → 风格名 + 30 首

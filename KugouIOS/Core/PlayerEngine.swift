@@ -184,6 +184,9 @@ final class Player: ObservableObject {
     private var pendingSeekDeadline: Date?
     /// 封面缓存，锁屏信息每秒刷新时不用重复下载
     private var artCache: [String: UIImage] = [:]
+    /// 队列放到尾时的续歌方式（电台/私人 FM 用），返回新歌就接着放
+    var refill: ((@escaping ([Song]) -> Void) -> Void)?
+    private var refilling = false
     /// 上一次已经推给系统的歌词行，变了才刷新，省电也避开系统限流
     private var lastPushedLine = ""
 
@@ -205,6 +208,8 @@ final class Player: ObservableObject {
         queue = songs.map { Store.normalized($0) }
         index = at
         sourceName = from
+        refill = nil
+        refilling = false
         load()
     }
 
@@ -353,6 +358,27 @@ final class Player: ObservableObject {
             // 单曲循环：重头再放这首
             index = currentIndex
             load()
+            return
+        }
+        // 顺序播放到队列末尾：有续歌方式就补一批，补不到再回到开头
+        if auto, repeatMode == 0, index >= queue.count - 1, let more = refill, !refilling {
+            refilling = true
+            let before = queue.count
+            more { [weak self] list in
+                guard let self = self else { return }
+                self.refilling = false
+                var seen = Set(self.queue.map { $0.hash })
+                for s in list where !seen.contains(s.hash) {
+                    self.queue.append(Store.normalized(s))
+                    seen.insert(s.hash)
+                }
+                if self.queue.count > before {
+                    self.index = min(before, self.queue.count - 1)
+                } else {
+                    self.index = (self.index + 1) % self.queue.count
+                }
+                self.load()
+            }
             return
         }
         if repeatMode == 2, queue.count > 1 {
