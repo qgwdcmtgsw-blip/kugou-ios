@@ -28,10 +28,16 @@ def oid(name: str) -> str:
 
 
 def main():
-    swift = sorted(f for f in os.listdir(SRC) if f.endswith(".swift"))
-    files = [("swift", f) for f in swift] + [("plist", "Info.plist")]
-    if os.path.isdir(os.path.join(SRC, "Assets.xcassets")):
-        files.append(("assets", "Assets.xcassets"))
+    # 递归收集源码：目录即分组（App / Core / Design / Features / Resources）
+    swift = []
+    for base, _, names in os.walk(SRC):
+        for n in names:
+            if n.endswith(".swift"):
+                swift.append(os.path.relpath(os.path.join(base, n), SRC).replace(os.sep, "/"))
+    swift.sort()
+    files = [("swift", f) for f in swift] + [("plist", "Resources/Info.plist")]
+    if os.path.isdir(os.path.join(SRC, "Resources", "Assets.xcassets")):
+        files.append(("assets", "Resources/Assets.xcassets"))
 
     build_files, file_refs, group_children, source_entries, res_entries = [], [], [], [], []
     for kind, name in files:
@@ -133,7 +139,7 @@ def main():
 \t\t\t\tCODE_SIGN_STYLE = Automatic;
 \t\t\t\tCURRENT_PROJECT_VERSION = 57;
 \t\t\t\tGENERATE_INFOPLIST_FILE = NO;
-\t\t\t\tINFOPLIST_FILE = {TARGET}/Info.plist;
+\t\t\t\tINFOPLIST_FILE = {TARGET}/Resources/Info.plist;
 \t\t\t\tLD_RUNPATH_SEARCH_PATHS = (
 \t\t\t\t\t"$(inherited)",
 \t\t\t\t\t"@executable_path/Frameworks",
