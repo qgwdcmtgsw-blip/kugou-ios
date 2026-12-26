@@ -37,30 +37,7 @@ struct HomeView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     topBar
-                    if chan == 0 {
-                        bentoRow
-                        if !daily.isEmpty { forYouSection }
-                        if !rankTiles.isEmpty { rankSection }
-                        if !newAlbums.isEmpty { albumSection }
-                        if !styleSongs.isEmpty { styleSection }
-                        if !fmList.isEmpty { fmSection }
-                        if !newsByArea.isEmpty { newsSection }
-                        if !daily.isEmpty { dailySection }
-                        playlistSection
-                    } else if chan == 1 {
-                        brushTeaser
-                    } else if chan == 2 {
-                        if !daily.isEmpty { forYouSection }
-                        if !daily.isEmpty { dailySection }
-                    } else if chan == 3 {
-                        if !rankTiles.isEmpty { rankSection }
-                    } else if chan == 4 {
-                        if !fmList.isEmpty { fmSection }
-                        if !styleSongs.isEmpty { styleSection }
-                    } else {
-                        if !newAlbums.isEmpty { albumSection }
-                        if !newsByArea.isEmpty { newsSection }
-                    }
+                    content
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 156)
@@ -71,6 +48,53 @@ struct HomeView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .fullScreenCover(isPresented: $showBrush) { BrushView() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch chan {
+        case 0: mainFeed
+        case 1: brushTeaser
+        case 2: dailyFeed
+        case 3: rankSection
+        case 4: radioFeed
+        default: newFeed
+        }
+    }
+
+    private var mainFeed: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            bentoRow
+            if !daily.isEmpty { forYouSection }
+            if !rankTiles.isEmpty { rankSection }
+            if !newAlbums.isEmpty { albumSection }
+            if !styleSongs.isEmpty { styleSection }
+            if !fmList.isEmpty { fmSection }
+            if !newsByArea.isEmpty { newsSection }
+            if !daily.isEmpty { dailySection }
+            playlistSection
+        }
+    }
+
+    private var dailyFeed: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !daily.isEmpty { forYouSection }
+            if !daily.isEmpty { dailySection }
+        }
+    }
+
+    private var radioFeed: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !fmList.isEmpty { fmSection }
+            if !styleSongs.isEmpty { styleSection }
+        }
+    }
+
+    private var newFeed: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !newAlbums.isEmpty { albumSection }
+            if !newsByArea.isEmpty { newsSection }
+        }
     }
 
     // MARK: 顶部
